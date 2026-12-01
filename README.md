@@ -170,6 +170,12 @@ A successful test or Reviewer PASS alone does not complete a task. **COMPLETED**
 
 Failed checks retain bounded logs, attributed runtime observations and a cautious diagnosis. Corrections remain within the approved scope and retry budget, with independent review afterward. Redaction reduces common secret exposure but is not a universal secret detector.
 
+### Debug lab
+
+When a check fails, the package can investigate before the correction. A read-only Observer proposes temporary traces; the package inserts them into a disposable copy of the candidate, runs the same approved check there and reports the observed values and output, for up to three rounds, until the Observer reaches a diagnosis. The candidate and the project never change, no correction attempt is used and the investigation is recorded as evidence. The correction dialog shows what the investigation found, and the Developer receives its diagnosis and observations together with the full failure evidence: every runtime event with its values, the check output, and whether the failure changed since the previous attempt. In supervised mode the investigation asks for its own confirmation; in controlled autonomy it runs within the approved limits. When no correction attempt remains, the package shows what was learned.
+
+`/controlled-dev diagnose [problem]` runs the same lab without a task: choose an approved check or type a command (no shell operators), confirm it, and read the diagnosis. The command runs with your permissions in temporary copies of the project without `.git`; regression pairs and checks that need Git history are not observable this way.
+
 ## Integrate verified work
 
 Choose **Integrate into project** or `/controlled-dev integrate [taskId]`. The host prepares an exact merge against the current destination in isolation, reruns the task's checks and obtains an independent review when the advanced target requires one.

@@ -22,6 +22,10 @@ import { projectTaskHints } from '../src/project-planning.js';
 import { readProjectPlanSnapshot } from '../src/project-plan-consultation.js';
 import { productionOpeningTaskPreview } from '../src/production-bridge.js';
 import { chooseAction, errorPresentation, showStatus, withProgress, serializeControlledPanels } from '../src/controlled-ui.js';
+import { DebugObserver } from '../src/debug-observer.js';
+import { disposableCopy, formatBaselineReport, investigateFailure, runObservationCommand, splitCommandLine } from '../src/debug-lab.js';
+import { rmSync } from 'node:fs';
+import { resolve as resolvePath } from 'node:path';
 import type { ControlledUI } from '../src/controlled-ui.js';
 import { randomUUID } from 'node:crypto';
 import { env } from 'node:process';
@@ -50,6 +54,7 @@ interface CommandContext extends SessionContext {
   autonomyPlanning?:boolean;
   onAutonomyApproved?:(policyId:string)=>Promise<void>;
   ui: ControlledUI;
+  debugObserver?: DebugObserver;
 }
 interface ParentToolApi {
   getAllTools(): readonly { name: string; sourceInfo?: { source?: string; path?: string } }[];
@@ -206,6 +211,7 @@ export function createControlledDevExtension(profile?: DevelopmentProfile): (pi:
   let developer: ControlledDeveloperRegistration | undefined;
   let reviewer: ControlledReviewerRegistration | undefined;
   let oracle: ControlledOracleRegistration | undefined;
+  let debugObserver: DebugObserver | undefined;
   let orchestrator: OrchestratorHost | undefined;
   let owner: string | undefined;
   let lastFailure: unknown;
@@ -233,6 +239,32 @@ export function createControlledDevExtension(profile?: DevelopmentProfile): (pi:
   });
   let panelScope:object={};
   const notifyResumeLater=(ctx:CommandContext)=>ctx.ui.notify(RESUME_INSTRUCTIONS,'info');
+  /** /controlled-dev diagnose: investigate a symptom on disposable copies of the project, without a task. */
+  async function diagnoseProject(ctx:CommandContext,invocationCwd:string,symptom:string|undefined):Promise<void>{
+    if(!debugObserver?.available)throw new Error("Diagnosis needs pi-subagents to start the read-only Observer. Install it and restart Pi. (CONTROLLED_RUNTIME_UNAVAILABLE)");
+    const root=discoverCurrentProject(invocationCwd);
+    if(!symptom){symptom=(await ctx.ui.editor?.("Describe the problem to investigate",''))?.trim();if(!symptom)return}
+    const known=orchestrator?.current?.spec.validationCommands??[];
+    const labels=known.map(command=>[command.executable,...command.argv].join(' '));
+    const choice=await chooseAction(ctx.ui,"Which check shows the problem?","The package runs it on disposable copies of the project, with temporary traces. The project is not changed.",[...labels,"Type a command","Back"]);
+    if(!choice||choice==="Back")return;
+    let command=known[labels.indexOf(choice)];
+    if(!command){
+      const line=(await ctx.ui.editor?.("Command that shows the problem (no shell operators)",''))?.trim();if(!line)return;
+      const argv=splitCommandLine(line);
+      command={schemaVersion:1,id:'diagnosis',executable:argv[0]!,argv:argv.slice(1),timeoutMs:120000,required:true};
+    }
+    const shown=[command.executable,...command.argv].join(' ');
+    if(!await ctx.ui.confirm("Investigate on disposable copies?",`Problem: ${symptom}\nCommand: ${shown}\nFolder: ${root}\n\nThe command runs on your computer, with your permissions, in temporary copies of the project without .git. A read-only Observer proposes temporary traces for those copies. Nothing in the project changes and no task is created.`))return;
+    let status="Status: Running the check without traces";
+    const result=await withProgress(ctx.ui,()=>status,async()=>{
+      const copy=disposableCopy(root);
+      let baseline;try{baseline=await runObservationCommand(command,copy)}finally{rmSync(resolvePath(copy,'..'),{recursive:true,force:true})}
+      return investigateFailure({agent:debugObserver!,sourceRoot:root,objective:`Explain: ${symptom}`,command,failureEvidence:formatBaselineReport(symptom!,baseline),
+        allowedPaths:[],onProgress:value=>{status=value}});
+    },"Investigating the problem");
+    await chooseAction(ctx.ui,result.diagnosis?"Diagnosis":"No diagnosis yet",result.text,["Back"],undefined,{section:"Investigation",scrollWithArrows:true});
+  }
   let directNoticeCount=0;
   async function consultReadonly(ctx:CommandContext,reading:'project consult'|'project status'|'status'){
     if(!hasHumanChannel(ctx)||!owner||ctx.sessionManager?.getSessionId()!==owner)throw new Error('HUMAN_CHANNEL_UNAVAILABLE');
@@ -258,10 +290,10 @@ export function createControlledDevExtension(profile?: DevelopmentProfile): (pi:
       ...(wizardActive?{'controlled-dev-wizard':"The Controlled Dev wizard is open. The Scout notification is only data for the wizard: do not ask for approvals, confirmations, special replies or permission to start implementation. The summary, any errors and the retry remain in the panel. If you must respond to the notification alone, direct the user to the result in the wizard without claiming a proposal is ready when the run failed."}:{})}},...event.messages.slice(1)]};
   });
   const controlledCommand = {
-    description: "Opens or creates the project in the current folder; then describe the work in natural language. Options: request <description> | continue | mode [free|guided|strict] | menu | project [request|plan|refine|consult|status|check|import|adopt|reduce-storage|recover-storage|resume-storage [task]] | memory | new | status [--technical] | rebuild-view | checkpoint | run | integrate | recover | reconcile | resume | repair | close-attempt | decide APPROVE|REJECT|ANSWER [text]",
+    description: "Opens or creates the project in the current folder; then describe the work in natural language. Options: request <description> | continue | diagnose [problem] | mode [free|guided|strict] | menu | project [request|plan|refine|consult|status|check|import|adopt|reduce-storage|recover-storage|resume-storage [task]] | memory | new | status [--technical] | rebuild-view | checkpoint | run | integrate | recover | reconcile | resume | repair | close-attempt | decide APPROVE|REJECT|ANSWER [text]",
     async handler(args:string, ctx:CommandContext) {
       if(!ctx||!hasHumanChannel(ctx)||typeof ctx.ui?.confirm!=='function'||typeof ctx.ui?.notify!=='function'||!owner||ctx.sessionManager?.getSessionId()!==owner)throw new Error('HUMAN_CHANNEL_UNAVAILABLE');
-      ctx={...ctx,ui:serializeControlledPanels(ctx.ui,panelScope)};
+      ctx={...ctx,ui:serializeControlledPanels(ctx.ui,panelScope),...(debugObserver?{debugObserver}:{})};
       ctx={...ctx,ui:{...ctx.ui,readPlanSnapshot:()=>{const repo=productionProjectPlanning(ctx);return repo?readProjectPlanSnapshot(repo):{summary:"No approved plan is available yet.",points:[]}}}};
       const invocationCwd=ctx.cwd;
       if(selectedProjectRoot)ctx={...ctx,cwd:selectedProjectRoot};
@@ -293,6 +325,8 @@ export function createControlledDevExtension(profile?: DevelopmentProfile): (pi:
         directNoticeCount=directChanges.length;
         ctx.ui.notify(`${directChanges.length} direct ${directChanges.length===1?"change was":"changes were"} made in this session outside the controlled workflow and ${directChanges.length===1?"is":"are"} not verified by it. New tasks start from the committed project state.`,'info');
       }
+      const diagnose=/^diagnose(?: ([\s\S]+))?$/.exec(entry);
+      if(diagnose){await diagnoseProject(ctx,invocationCwd,diagnose[1]?.trim());return}
       if(entry==='continue'){
         const root=discoverCurrentProject(invocationCwd);
         if(selectedProjectRoot!==root){
@@ -568,7 +602,7 @@ export function createControlledDevExtension(profile?: DevelopmentProfile): (pi:
     if(!productionProjectPlanning({...ctx,cwd:root}))return {action:'continue'};
     await controlledCommand.handler('project request',{...ctx,planningRequest:event.text});return {action:'handled'};
   });
-  const dispose = () => { selectedProjectRoot=undefined;wizardActive=false;proposalScout?.close();proposalScout=undefined; orchestrator?.dispose(); oracle?.dispose(); reviewer?.dispose(); developer?.dispose(); scout?.dispose();
+  const dispose = () => { debugObserver?.close();debugObserver=undefined;selectedProjectRoot=undefined;wizardActive=false;proposalScout?.close();proposalScout=undefined; orchestrator?.dispose(); oracle?.dispose(); reviewer?.dispose(); developer?.dispose(); scout?.dispose();
     panelScope={};
     lastFailure = undefined;
     orchestrator = undefined; owner = undefined; oracle = undefined; reviewer = undefined; developer = undefined; scout = undefined; };
@@ -588,6 +622,7 @@ export function createControlledDevExtension(profile?: DevelopmentProfile): (pi:
       if ([scout,developer,reviewer,oracle].some(Boolean) && ![scout,developer,reviewer,oracle].every(Boolean)) throw new Error('CONTROLLED_REGISTRATION_INCOMPLETE');
       if (scout&&developer&&reviewer&&oracle)
         orchestrator = new OrchestratorHost(ownerSessionId,registeredRoleDispatchers({events:pi.events,ownerSessionId,scout,developer,reviewer,oracle,developmentProfile}));
+      if (orchestrator) debugObserver = new DebugObserver(pi.events, ownerSessionId);
     } catch (error) { dispose(); throw error; }
   });
   pi.on('session_shutdown',async(_event,context)=>{

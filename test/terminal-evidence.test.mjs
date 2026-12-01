@@ -841,11 +841,27 @@ test('a reworking Developer receives the observed events, values and check outpu
     evidenceRefs:[failure.id,`runtime-evidence-${token}`,`runtime-events-${token}`]},
     {dispatchOutcome:'KNOWN_FAILED',transientInfrastructure:false,writerTerminal:true,workspaceSafe:true,sameProtocol:true,
       concreteHumanResolution:false,duplicateEscalation:false},o.state.revision);
+  const target=o.debugTarget();
+  assert.equal(target.command.id,'check');assert.equal(target.candidateRoot,o.state.candidate.root);
+  assert.match(target.failureEvidence,/content\.mismatch/);assert.doesNotMatch(target.failureEvidence,/<investigation>/);
+  const {investigateFailure}=await import('../src/debug-lab.ts');
+  const investigation=await investigateFailure({sourceRoot:target.candidateRoot,objective:target.objective,command:target.command,failureEvidence:target.failureEvidence,
+    allowedPaths:target.allowedPaths,agent:{async observe(request){return {schemaVersion:1,phase:'DEBUG_OBSERVATION',requestId:request.requestId,hypothesis:'Wrong content',
+      done:true,diagnosis:'file.txt contains "wrong"; write "after".',traces:[]}}}});
+  const counters=o.state.counters,candidate=o.state.candidate;
+  o.recordDebugInvestigation(o.state.revision,target.validationId,investigation);
+  assert.deepEqual(o.state.counters,counters,'an investigation uses no attempt');assert.deepEqual(o.state.candidate,candidate);
+  assert.equal(o.debugTarget(),undefined,'one investigation per failed check');
+  assert.throws(()=>o.recordDebugInvestigation(o.state.revision,target.validationId,investigation));
   const gate=o.openBeforeImplementation(o.state.revision,'owner');
   assert.match(gate.displayText,/Process: FAILED/,'the human gate keeps the short summary');
+  assert.match(gate.displayText,/"investigation":"Diagnosis after 0 observations: file\.txt contains/);
+  const {humanGateDisplay}=await import('../src/human-gate-display.ts'),readable=humanGateDisplay(gate,'APPROVE');
+  assert.match(readable,/What the investigation found/);assert.match(readable,/write "after"/);assert.match(readable,/Nothing in the project or the candidate was changed/);
   await approve(gate);
   await o.rework(o.state.revision,`${work}-next`);
   assert.equal(seen.length,2);
+  assert.match(seen[1].runtimeDiagnosis,/<investigation>\nInvestigation concluded after 0 observations\.\nDiagnosis: file\.txt contains "wrong"/);
   assert.equal(seen[0].runtimeDiagnosis,undefined,'the first implementation has no failure to explain');
   const evidence=seen[1].runtimeDiagnosis;
   for(const fragment of ['[ERROR] fixture-check content.mismatch — file content differs','data: actual="wrong", expected="after"',

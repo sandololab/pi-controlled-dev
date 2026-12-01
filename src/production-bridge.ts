@@ -49,6 +49,8 @@ import { currentValidationEvidence } from './contract-semantic.js';
 import { DurableStore } from './store.js';
 import { LockManager, withLockMutation, withProjectWorkspaceLease } from './lock-manager.js';
 import { OrchestratorHost, presentHumanGate, confirmHumanDisplay } from './orchestrator.js';
+import { investigateFailure, DebugLabError } from './debug-lab.js';
+import type { ObservationAgent } from './debug-lab.js';
 import type { CentralOrchestrator, HumanDecisionChoice } from './orchestrator.js';
 import { classifyResumeAction, takeOverWorkflow, reconcileUnknownChildren } from './recovery-resume.js';
 import { classifyRecoveryState, reconciliationAttempts } from './recovery.js';
@@ -70,6 +72,8 @@ export interface ProductionCommandContext {
   readonly autonomy?:{readonly repo:ProjectAutonomyRepository;readonly runId:string;readonly plannedTaskId:string};
   readonly mode:string;readonly cwd:string;readonly sessionManager:{getSessionId():string|undefined};
   readonly ui:ControlledUI;
+  /** Read-only debug Observer; absent when pi-subagents is unavailable. */
+  readonly debugObserver?:ObservationAgent&{readonly available?:boolean};
 }
 export interface ProductionRunResult {readonly outcome:'COMPLETED'|'NOT_CONFIRMED'|'REWORK_REQUIRED'|'BLOCKED'|'FAILED';readonly taskId:string}
 export interface ProductionTaskInputStatus {readonly source:'host-control-plane';readonly path:string;readonly exists:boolean;readonly valid:boolean;readonly specHash?:string}
@@ -985,6 +989,25 @@ async function acceptWorkflowGate(ctx:ProductionCommandContext,workflow:CentralO
   workflow.acceptPolicyAuthorization(request.snapshot,receipt as PolicyAuthorizationCapability);
   const stateRef=workflow.events.at(-1)!.stateAfter;ctx.autonomy.repo.recordTaskStateEffect((receipt as PolicyAuthorizationCapability).ref,stateRef);return {decision:'APPROVE' as const,authorizationKind:'PolicyDerivedAuthorization' as const};
 }
+const INVESTIGATION_EXPLANATION="Before the correction, a read-only Observer can propose temporary traces. The package inserts them into disposable copies of the candidate, runs the same approved check there and shows what it observed, for up to three rounds. Nothing in the project or the candidate changes, no correction attempt is used, and the correction still needs your separate authorization.";
+/** Observe the failed check on disposable copies before the correction is authorized. */
+async function investigateProductionFailure(workflow:CentralOrchestrator,ctx:ProductionCommandContext):Promise<void>{
+  const observer=ctx.debugObserver,target=workflow.debugTarget();
+  if(!observer||observer.available===false||!target)return;
+  if(!ctx.autonomy&&!await confirmHumanDisplay(ctx,INVESTIGATION_EXPLANATION,"Investigate the failure before correcting it?"))return;
+  let status="Status: Planning the first observation";
+  try{
+    const investigation=await withProgress(ctx.ui,()=>status,()=>investigateFailure({agent:observer,sourceRoot:target.candidateRoot,objective:target.objective,
+      command:target.command,failureEvidence:target.failureEvidence,allowedPaths:target.allowedPaths,onProgress:value=>{status=value}}),"Investigating the failure");
+    workflow.recordDebugInvestigation(workflow.state.revision,target.validationId,investigation);
+    const rounds=investigation.rounds.length;
+    ctx.ui.notify(investigation.diagnosis?`Investigation (${rounds} observation${rounds===1?'':'s'}): ${investigation.diagnosis}`
+      :`The investigation did not reach a diagnosis after ${rounds} observation${rounds===1?'':'s'}. Its observations are passed to the correction.`,'info');
+  }catch(error){
+    const code=error instanceof DebugLabError?error.code:'DEBUG_INVESTIGATION_FAILED';
+    ctx.ui.notify(`The investigation stopped (${code}). The correction can still use the recorded failure evidence.`,'warning');
+  }
+}
 export async function continueProductionWorkflow(workflow:CentralOrchestrator,ctx:ProductionCommandContext):Promise<ProductionRunResult>{
   const data=configRoot(),sessionId=ctx.sessionManager.getSessionId()!;
   if(ctx.autonomy)ctx.autonomy.repo.assertTaskEligible(ctx.autonomy.runId,ctx.autonomy.plannedTaskId,workflow.spec);
@@ -1092,10 +1115,12 @@ export async function continueProductionWorkflow(workflow:CentralOrchestrator,ct
       {dispatchOutcome:'KNOWN_FAILED',transientInfrastructure:false,writerTerminal:true,workspaceSafe:true,sameProtocol:true,
         concreteHumanResolution:false,duplicateEscalation:false},workflow.state.revision);
       if(routed.decision!=='REWORK_REQUIRED'){
-        ctx.ui.notify("Verification failed. Evidence is preserved, but no correction path is available within the task's limits.",'warning');
+        const ended=['FAILED','COMPLETED'].includes(workflow.state.state);
+        ctx.ui.notify(`Verification failed and no correction attempt remains within the task's limits. ${ended?"The task has ended; the candidate, logs and evidence are preserved.":"Evidence is preserved."}\n\nWhat was learned:\n${workflow.debugDossier()}\n\nNext: start a new, smaller task from this evidence, or continue by hand in free mode. Nothing here was integrated.`,'warning');
         return {outcome:'BLOCKED',taskId:spec.taskId};
       }
-      ctx.ui.notify(`Verification failed. Available events and a cautious diagnosis have been collected. ${ctx.autonomy?"Starting a minimal correction within the approved limits.":"A minimal correction requires a new authorization."}`,'warning');
+      ctx.ui.notify(`Verification failed. The observed events and the check output have been collected. ${ctx.autonomy?"Starting a minimal correction within the approved limits.":"A minimal correction requires a new authorization."}`,'warning');
+      await investigateProductionFailure(workflow,ctx);
       const request=openWorkflowGate(workflow,ctx,'beforeImplementation'),receipt=await presentWorkflowGate(ctx,workflow,request);
       if(!receipt)return {outcome:'NOT_CONFIRMED',taskId:spec.taskId};
       const decision=await acceptWorkflowGate(ctx,workflow,request,receipt);

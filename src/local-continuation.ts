@@ -1,4 +1,5 @@
-/** Orderly local authority handoff. Process-death recovery remains independent. */
+/** Orderly local authority handoff to one successor session, which may differ
+ * from the releasing one. Process-death recovery remains independent. */
 import {existsSync,lstatSync,readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {Buffer} from 'node:buffer';
@@ -17,8 +18,11 @@ function quiescent(root:string,ledger:StoredLedger):void{
   if(ledger.truncatedTailBytes||['COMPLETED','FAILED'].includes(ledger.state.state)||ledger.state.runs.some(r=>!runQuiescent(r))
     ||inspectHostCommandRecovery(root,ledger).status!=='QUIESCENT')deny();
 }
+/** Pi writes a session file only after a normal exchange. A successor no longer has
+ * to reopen this exact session, so a missing file is accepted; a present file must
+ * still be this session's own, for this repository. */
 function sessionHeader(file:string|undefined,sessionId:string,repo:string):void{
-  if(!file)deny();const stat=lstatSync(file);
+  if(!file||!existsSync(file))return;const stat=lstatSync(file);
   if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size>64*1024*1024)deny();
   const header=JSON.parse(Buffer.from(readFileSync(file)).toString('utf8').split('\n')[0]);
   if(header.type!=='session'||header.id!==sessionId||header.cwd!==repo)deny();
@@ -64,9 +68,12 @@ export function acquireLocalContinuation(data:string,root:string,sessionId:strin
   const manager=new LockManager(data,sessionId,`continuation-${token}`);
   const validate=()=>{
     const fresh=DurableStore.load(root);quiescent(root,fresh);
-    if(canonicalize(fresh)!==canonicalize(ledger)||record.ownerSessionId!==sessionId||ledger.state.ownerSessionId!==sessionId
+    // The successor may be any session: the release proves the previous owner
+    // stopped and retired its authority. Ownership changes in the ledger only
+    // through the recorded takeover, as after a proven process death.
+    if(canonicalize(fresh)!==canonicalize(ledger)||typeof record.ownerSessionId!=='string'||ledger.state.ownerSessionId!==record.ownerSessionId
       ||record.taskId!==ledger.state.taskId||record.repoRoot!==ledger.state.repoRoot||record.specHash!==ledger.state.specHash
-      ||record.revision!==ledger.state.revision||record.locks.task.ownerSessionId!==sessionId||record.locks.workspace.ownerSessionId!==sessionId
+      ||record.revision!==ledger.state.revision||record.locks.task.ownerSessionId!==record.ownerSessionId||record.locks.workspace.ownerSessionId!==record.ownerSessionId
       ||record.locks.task.taskId!==ledger.state.taskId||record.locks.task.workspaceHash!==manager.workspaceIdentity(record.repoRoot).workspaceHash
       ||record.locks.workspace.workspaceHash!==record.locks.task.workspaceHash||record.locks.task.runtimeGeneration!==record.locks.workspace.runtimeGeneration
       ||canonicalize(JSON.parse(Buffer.from(DurableStore.readArtifact(root,complete.release)).toString('utf8')))!==canonicalize(record)

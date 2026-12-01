@@ -24,9 +24,23 @@ The [Paperclip adapter guide](integrations/paperclip/README.md#continuation-stop
 
 pi-controlled-dev does not bundle or import pi-subagents. Compatibility is determined by advertised public capabilities, not a version number alone. Missing capabilities stop dependent operations. An unproven historical agent remains `UNKNOWN` and `BLOCKED`.
 
+## Working modes
+
+The extension never takes over Pi unless you ask it to. The mode decides how the conversation model coexists with controlled work:
+
+| Mode | Conversation model | Chat in an opened project |
+|---|---|---|
+| **free** (default in the terminal) | Keeps Pi's normal tools. Mutating tools pause only while a controlled operation runs or one of its agents is not proven stopped. | Goes to the model. Delegate with `/controlled-dev request <description>`. |
+| **guided** | As free. | Goes to the package dialogs. |
+| **strict** | Only `read`, `grep`, `find` and `ls`, for the whole session. | Goes to the package dialogs. |
+
+`/controlled-dev mode` shows the mode and the direct changes recorded in this session; `/controlled-dev mode free|guided|strict` changes it. Set `PI_CONTROLLED_DEV_MODE` to choose the starting mode. Sessions outside the terminal UI start strict, an unknown value means strict, and a session that becomes strict stays strict: the Paperclip adapter forces it when it registers its human channel.
+
+Changes the conversation model makes directly are recorded and never presented as verified. Tasks start from the committed project state, so uncommitted changes must be committed or set aside before a task is created. If such a change touches a task's project or candidate while the task is paused, the task's own checks detect it and stop.
+
 ## Install from GitHub
 
-Use a dedicated Pi profile and install the packages locally from the project folder. Loading this extension restricts the parent model to Pi's builtin read-only tools (`read`, `grep`, `find`, `ls`) for the whole session, including after a task finishes. The Developer works through the controlled workflow; the parent does not write the implementation.
+Use a dedicated Pi profile and install the packages locally from the project folder. In the default free mode Pi keeps working normally; controlled work is delegated explicitly, and the Developer implements it through the controlled workflow.
 
 ```sh
 export PI_CODING_AGENT_DIR="$HOME/.pi-controlled-dev"
@@ -87,7 +101,7 @@ The package recognizes the current project and reopens its saved objective, plan
 
 If Git is missing, review the proposed local baseline, file exclusions and commit identity. A trusted host can explicitly delegate only this local preparation for the exact project and identity; absent a valid delegation the ordinary confirmation remains required. This grants no remote Git authority. Existing files keep their location and content. Choose **Start from existing code** only when you want a separate import into a new folder. Existing source code does not imply a refactoring objective: ask for the actual feature, fix or continuation you need.
 
-After opening a project, natural-language requests are handled through the package's dialogs. You can also use `/controlled-dev request <description>`. The parent model does not implement changes directly. Large source inventories use a compact initial map and linked, bounded pages; partial views are explicitly marked and the complete eligible catalog remains reachable through read access.
+In free mode, use `/controlled-dev request <description>` to delegate work; in guided and strict modes, natural-language requests in an opened project go to the package's dialogs. Delegated work is implemented by the Developer, not by the conversation model. Large source inventories use a compact initial map and linked, bounded pages; partial views are explicitly marked and the complete eligible catalog remains reachable through read access.
 
 ## Plan and execute
 
@@ -174,50 +188,13 @@ The host supplies bounded, relevant memory and records exactly which revisions a
 
 Use **Keep the project in its folder** to move existing project documents and state into the project through the verified host path. For transfer or a cleanly closed saved project, use **Resume transferred project** or `/controlled-dev project resume-storage`. Include `.git`, `.controlled-dev` and the existing `Documentazione` folder when transferring. The historical folder name is retained for compatibility; its generated explanations are in English. Credentials and live process permissions are not transferred. Do not rewrite absolute paths inside signed or hashed historical evidence.
 
-## Save, close and reopen the same Pi session
+## Continue saved work
 
-Pi conversation persistence and workflow recovery are separate. In Pi 1.5.0, a
-new session may have an ID in memory without a saved session file: slash commands
-alone do not guarantee the initial JSONL write. Before creating work that must
-survive a restart, make one ordinary, harmless user/assistant exchange and use
-`/session` to record the exact ID and verify the session file exists. Keep the
-same dedicated profile and session storage. Never manufacture a session file.
+`/controlled-dev continue` works out what the saved task needs next — a pending decision, resuming, recovering control after Pi was closed, checking an interrupted agent, repairing an interrupted save, or resuming a transferred project — and runs those existing operations in order. Each keeps its own checks and confirmations; recovering and resuming an interrupted task are confirmed together. When a task pauses, the package tells you how to come back to it.
 
-Before leaving, inspect `/controlled-dev status` and wait for a resumable pause
-with all children and host commands proven quiescent. Then exit Pi normally:
+Before leaving, wait for a pause with no agent or check running, then quit Pi normally (`/quit`). The package records an orderly release of the task. Any Pi session you later start from the same folder, with the same profile and installed packages, can continue it with `/controlled-dev continue`: the release is consumed once, and the change of owner is recorded in the task's history. It does not matter whether Pi had saved the conversation. Reopening the old conversation with `pi --session SESSION_ID` is still possible but no longer needed.
 
-```text
-/quit
-```
-
-A qualifying local workflow records an exact, durable release during orderly
-shutdown. Its previous authority is retired; a completed release can be consumed
-by only one successor. A successful Pi exit alone is not proof that release was
-possible. Preserve the project, session file and workflow data.
-
-Reopen the saved conversation from the same project with the same profile,
-installed packages and session storage, replacing `SESSION_ID` with its full ID:
-
-```sh
-pi --session SESSION_ID
-```
-
-Check `/session` for the same ID and retained history. Do not substitute
-`--continue`, which selects the most recent conversation, or `--session-id`,
-which can create an identity when it is absent. Do not fork the session.
-Then inspect status and use the task ID shown there:
-
-```text
-/controlled-dev status
-/controlled-dev recover TASK_ID
-/controlled-dev resume TASK_ID
-```
-
-`recover` verifies and consumes the completed release, restores fresh authority
-for the same persistent owner and preserves accepted Scout work and counters.
-`resume` continues that task and presents any required fresh confirmations.
-Reopening the Pi conversation alone does not recover its workflow or authorize
-new work. A transferred project uses its separate storage-resume procedure.
+After a crash or a forced exit there is no orderly release. `continue` then verifies that the previous Pi process has ended before taking control; across PID namespaces that proof may be impossible, and the task stays blocked. The individual commands below remain available.
 
 ## Recover or close a blocked attempt
 

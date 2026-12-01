@@ -4,6 +4,7 @@ import { inspectHostCommandRecovery } from './host-command-recovery.js';
 import { prepareCandidateStorageReduction, candidateStorageReductionRequest, applyCandidateStorageReduction } from './candidate-storage.js';
 import { prepareProjectRuntimeImport, projectRuntimeImportRequest, authorizeProjectRuntimeImport, completeProjectRuntimeImport, abortProjectRuntimeImport, prepareProjectRuntimeImportRecovery, projectRuntimeImportRecoveryRequest, recoverProjectRuntimeImport } from './project-runtime-import.js';
 import { takeOverImportedWorkflow } from './recovery-resume.js';
+import type { ContinueSituation } from './continue-plan.js';
 import { setTimeout } from 'node:timers';
 import { resolveProjectStorage, assertProjectStoragePath, physicalProjectRootForTask } from './project-storage.js';
 import { presentTrustedConfirmation } from './trusted-confirmation.js';
@@ -733,6 +734,30 @@ export function productionRecoveryStatus(ctx:ProductionCommandContext,taskId?:st
   const store=classifyStore(target.data,target.storeRoot);
   return {...target,recovery,resume,store,...(storageResumeHint?{storageResumeHint}:{}),attempts:attempts.map(a=>({runId:a.runId,result:a.result,reason:a.reason,observedAt:a.observedAt})),
     message:`Store: ${store.classification} (${store.reason}). ${store.classification==='REPAIRABLE'?`Explicit repair: /controlled-dev repair ${target.taskId}.`:store.classification==='AMBIGUOUS'?"Interrupted operations need further evidence; repair cannot decide their outcome.":"Preserve the saved evidence."}\n${resume.action==='NO_ACTION_TERMINAL'?"The task has ended.":storageResumeHint?"The project was closed with a verified save.":"The task was interrupted during a previous execution."}\nSaved status: ${resume.lastSafeState}\nOwning process: ${owner}\nLock: ${recovery.safeReclaimPossible?"recoverable":"not recoverable without further evidence"}\nUncertain children: ${unknown}\nAutomatic resume: not permitted\n${storageResumeHint?"\nResume after closing\n"+storageResumeHint:resume.message}`};
+}
+/** Read-only inputs for planContinue: the loaded workflow, the saved task and its
+ * recovery classification, a prepared task, and pending integrations. */
+export function productionContinueSituation(ctx:ProductionCommandContext,current:{state:{taskId:string;state:string}}|undefined):ContinueSituation{
+  const sessionId=ctx.sessionManager.getSessionId();if(!sessionId)throw new Error('HUMAN_CHANNEL_UNAVAILABLE');
+  let input:ReturnType<typeof readProductionTaskInput>|undefined;
+  try{input=readProductionTaskInput(ctx)}catch{/* No prepared task. */}
+  const taskId=current?.state.taskId??input?.spec.taskId;
+  let terminal=false;
+  try{terminal=!current&&productionOpeningTaskPreview(ctx,taskId)?.terminal===true}catch{/* Full classification below reports corruption. */}
+  let recovery:ReturnType<typeof productionRecoveryStatus>;
+  if(!terminal){
+    try{recovery=productionRecoveryStatus(ctx,taskId)}
+    catch(error){if((error as Error).message!=='RECOVERY_TASK_NOT_FOUND')throw error}
+  }
+  let integrationChoices=0;
+  try{integrationChoices=productionCandidatePromotion(ctx)?.integrationChoices().length??0}catch{/* Integration is only suggested. */}
+  return {
+    ...(current?{current:{taskId:current.state.taskId,state:current.state.state}}:{}),
+    ...(recovery?{saved:{taskId:recovery.taskId,resumeAction:recovery.resume.action,storeClassification:recovery.store.classification,
+      storageResume:!!recovery.storageResumeHint}}:{}),
+    ...(!terminal&&!recovery&&input?{prepared:{taskId:input.spec.taskId}}:{}),
+    sessionId,integrationChoices,
+  };
 }
 /** Menu routing only. A terminal, fully verified ledger needs no recovery
  * classification. Explicit recovery/repair still performs its full checks. */

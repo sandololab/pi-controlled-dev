@@ -68,14 +68,25 @@ Ogni fase si chiude quando il criterio di uscita è soddisfatto e il benchmark �
 
 ### Fase 1 — Pi resta Pi
 
-- Tre modalità sostituiscono il blocco per sessione: **libera** (predefinita con
-  una persona; le modifiche dirette sono registrate e marcate non verificate),
-  **task** (modello principale in sola lettura solo mentre c'è un task o un lock
-  attivo), **rigida** (comportamento attuale, imposta dall'adattatore Paperclip o
-  da configurazione).
-- Salvataggio automatico della sessione e "riprendi l'ultimo lavoro".
-- Un solo `/dev continue` che sceglie fra recover, reconcile, repair e resume,
-  oppure spiega quale prova manca.
+- [x] Tre modalità sostituiscono il blocco per sessione: **libera** (`free`,
+      predefinita nel terminale; Pi conserva i suoi strumenti, quelli che
+      modificano si sospendono solo durante un'operazione controllata o finché
+      un suo agente non risulta fermo, le
+      modifiche dirette sono registrate come non verificate), **guidata**
+      (`guided`, come la libera ma con la chat inviata ai dialoghi del package)
+      e **rigida** (`strict`, comportamento precedente; predefinita fuori dal
+      terminale, imposta dall'adattatore Paperclip, mai allentata una volta attiva).
+- [x] Un solo `/controlled-dev continue` che sceglie fra decisione, ripresa,
+      avvio, recover, reconcile, repair e importazione del progetto, li esegue
+      in ordine con le loro conferme oppure spiega cosa manca.
+- [x] Quando un task si ferma, il package spiega come riprenderlo, a seconda che
+      Pi abbia salvato o no la conversazione.
+- [x] Dopo un `/quit` ordinato si può riprendere da qualunque sessione: una
+      sessione diversa può consumare la consegna una sola volta e il cambio di
+      proprietario viene registrato come nel subentro per lock orfani
+      (modifica LC nel piano di affidabilità). Anche una sessione di Pi non
+      ancora salvata può ora chiudere in modo ordinato.
+- [ ] Un alias più breve `/dev`, se non entra in conflitto con altri package.
 
 **Uscita:** una persona esegue un task e poi modifica liberamente nella stessa
 sessione; dopo un riavvio un solo comando riprende il lavoro.
@@ -164,7 +175,7 @@ di debug, memoria) e **interfacce** (TUI, API, Paperclip). L'orchestratore
 
 ## Eliminato o sostituito
 
-- Blocco del modello principale per sessione → modalità di lavoro.
+- Blocco del modello principale per sessione → modalità di lavoro (fatto).
 - Verbi di recupero nell'interfaccia → `continue` (restano interni).
 - Una sola esecuzione per task pianificato → riesecuzione dal dossier, con la cronologia conservata.
 - Tetto fisso di 2 correzioni → budget di correzioni, osservazioni e costo approvato all'inizio.

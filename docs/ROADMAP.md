@@ -66,13 +66,23 @@ Each phase closes when its exit criterion holds and the benchmark has been rerun
 
 ### Phase 1 — Pi stays Pi
 
-- Three working modes replace the session-wide lock: **free** (default with a
-  person; direct edits are recorded and labelled unverified), **task** (parent
-  read-only only while a task or workspace lock is active), **strict** (current
-  behaviour, imposed by the Paperclip adapter or configuration).
-- Automatic session persistence and "resume the last work".
-- A single `/dev continue` that chooses between recover, reconcile, repair and
-  resume, or explains which proof is missing.
+- [x] Three working modes replace the session-wide lock: **free** (default in
+      the terminal; Pi keeps its tools, mutating tools pause only while a
+      controlled operation runs or an agent is not proven stopped, direct
+      changes are recorded as unverified),
+      **guided** (as free, with chat routed to the package dialogs) and
+      **strict** (previous behaviour; default outside the terminal, forced by
+      the Paperclip adapter, never relaxed once set).
+- [x] A single `/controlled-dev continue` that chooses between decision,
+      resume, run, recover, reconcile, repair and storage import, runs them in
+      order with their own confirmations, or explains what is missing.
+- [x] When a task pauses, the package says how to come back to it, depending on
+      whether Pi saved the conversation.
+- [x] Any session can continue after an orderly `/quit`: a different session
+      may consume the release once, and the owner change is recorded as in the
+      stale-lock takeover (LC amendment in the reliability plan). An unsaved Pi
+      session can now release in order too.
+- [ ] A shorter `/dev` alias, if it does not collide with other packages.
 
 **Exit:** a person runs a task and then edits freely in the same session; after a
 restart one command resumes the work.
@@ -159,7 +169,7 @@ production bridge (about 1,100 lines) are the first candidates.
 
 ## Removed or replaced
 
-- Session-wide parent lock → working modes.
+- Session-wide parent lock → working modes (done).
 - Recovery verbs in the interface → `continue` (they stay internal).
 - One execution per planned task → re-execution from the dossier, history kept.
 - Fixed rework cap of 2 → budget of rework, observations and cost approved up front.

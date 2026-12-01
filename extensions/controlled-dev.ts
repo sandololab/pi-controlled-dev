@@ -56,18 +56,25 @@ interface ParentToolApi {
   on(name: 'tool_call', handler: (event: { toolName: string }) => { block: true; reason: string } | undefined): () => void;
 }
 
+/** Pi builtins that only inspect the workspace. grep and find run ripgrep/fd with
+ * fixed read-only arguments; ls lists directories. None of them can write. */
+export const PARENT_READ_ONLY_TOOLS = Object.freeze(['read', 'grep', 'find', 'ls'] as const);
+
 /** Session-lifetime model boundary; host RPC/state operations are not model tools. */
 export function isolateParentTools(pi: ParentToolApi): void {
-  const builtinRead = () => pi.getAllTools().some(tool => tool.name === 'read'
-    && tool.sourceInfo?.source === 'builtin' && tool.sourceInfo.path === 'builtin:read');
-  const restrict = () => pi.setActiveTools(builtinRead() ? ['read'] : []);
+  // Only Pi's own builtin with its canonical metadata counts: an extension, SDK
+  // tool or namesake registered under the same name is never trusted as read-only.
+  const canonical = (name: string) => pi.getAllTools().some(tool => tool.name === name
+    && tool.sourceInfo?.source === 'builtin' && tool.sourceInfo.path === `builtin:${name}`);
+  const allowed = (name: string) => (PARENT_READ_ONLY_TOOLS as readonly string[]).includes(name) && canonical(name);
+  const restrict = () => pi.setActiveTools(PARENT_READ_ONLY_TOOLS.filter(allowed));
   pi.on('session_start', restrict);
   pi.on('before_agent_start', restrict);
   // Exposure alone is insufficient: late registration/reactivation can add tools mid-turn.
   // Never release this gate at child completion/disposal: delayed notifications still wake Pi.
   pi.on('tool_call', event => {
-    if (event.toolName !== 'read' || !builtinRead())
-      return { block: true, reason: 'PARENT_MUTATION_ISOLATION: only builtin read is permitted' };
+    if (!allowed(event.toolName))
+      return { block: true, reason: 'PARENT_MUTATION_ISOLATION: only builtin read-only tools (read, grep, find, ls) are permitted' };
     return undefined;
   });
 }

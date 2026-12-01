@@ -272,6 +272,35 @@ await test('READ-150-A — canonical Pi 1.5 builtin read remains callable after 
   assert.equal(calls,2);
 });
 
+await test('READ-150-C — canonical builtin grep, find and ls are exposed with read; mutating tools stay blocked',()=>{
+  const builtin=name=>({name,sourceInfo:{source:'builtin',path:`builtin:${name}`}});
+  const parent=parentRuntime(['read','grep','find','ls','write','edit','bash'].map(builtin));let calls=0;
+  for(const event of ['session_start','before_agent_start']){
+    parent.reactivate(['read','grep','find','ls','write','edit','bash']);
+    parent.bus.emit(event,{});
+    assert.deepEqual(parent.active,['read','grep','find','ls']);
+    for(const name of ['read','grep','find','ls'])assert.equal(parent.call(name,()=>++calls),calls);
+    for(const name of ['write','edit','bash']){
+      parent.reactivate([...parent.active,name]);
+      assert.equal(parent.call(name,()=>{throw new Error('Forbidden tool executed')}),'BLOCKED');
+    }
+  }
+  assert.equal(calls,8);
+});
+
+for(const [label,tool] of [
+  ['extension grep namesake',{name:'grep',sourceInfo:{source:'extension',path:'builtin:grep'}}],
+  ['SDK find namesake',{name:'find',sourceInfo:{source:'sdk',path:'builtin:find'}}],
+  ['ls with another builtin path',{name:'ls',sourceInfo:{source:'builtin',path:'builtin:bash'}}],
+  ['bash presented as a read-only builtin',{name:'bash',sourceInfo:{source:'builtin',path:'builtin:ls'}}],
+])await test(`READ-150-D — ${label} is neither exposed nor callable`,()=>{
+  const parent=parentRuntime([{name:'read',sourceInfo:{source:'builtin',path:'builtin:read'}},tool]);
+  parent.bus.emit('before_agent_start',{});
+  assert.deepEqual(parent.active,['read']);
+  parent.reactivate(['read',tool.name]);
+  assert.equal(parent.call(tool.name,()=>{throw new Error('Untrusted tool executed')}),'BLOCKED');
+});
+
 for(const [label,tool] of [
   ['no read tool',undefined],
   ['missing metadata',{name:'read'}],

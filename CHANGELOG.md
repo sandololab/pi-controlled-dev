@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+- Let the parent model use Pi's builtin `grep`, `find` and `ls` besides `read`. Each must carry Pi's canonical builtin metadata; namesakes from extensions or the SDK stay blocked, and mutating tools remain unavailable.
+- Give a reworking Developer the full failure evidence the host observed: every runtime event with its data and metrics, the redacted check output, and whether the failure is the same as or different from the previous failed attempt of that check. The approval dialog keeps its short summary.
+- Add a stable failure signature that identifies how a check failed, independent of the run that observed it.
+- Add a [roadmap](docs/ROADMAP.md) and a [benchmark](benchmark/README.md) comparing the package with plain Pi and a good prompt.
+
 ## [0.2.1]
 
 - Reuse the same Paperclip command ID and payload across retries to recover its original result without invoking the native worker again.

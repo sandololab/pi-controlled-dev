@@ -58,7 +58,7 @@ import type { RpcEvents, TerminalProof, TerminalProofOptions } from './pi-subage
 import { ScopeGuard, ScopeGuardError } from './scope-guard.js';
 import { DurableStore } from './store.js';
 import { isExecutedValidation, runApprovedValidation, verifyValidationProcessProof } from './validation-runner.js';
-import { compareRuntimeEvidence, parseRuntimeJsonl, temporaryInstrumentationResidue } from './runtime-observability.js';
+import { compareRuntimeEvidence, developerFailureEvidence, failureSignature, parseRuntimeJsonl, temporaryInstrumentationResidue } from './runtime-observability.js';
 import type { RuntimeComparison, RuntimeEvidence, RuntimeEvent } from './runtime-observability.js';
 import { bindBeforeAfter, EVIDENCE_BUNDLE_MEDIA_TYPE, SCENARIO_MEDIA_TYPE, SCENARIO_RUN_MEDIA_TYPE,
   validateExecutableScenario, validateScenarioRun, validateTechnicalEvidenceBundle } from './scenario-management.js';
@@ -644,7 +644,7 @@ export class CentralOrchestrator {
     let completed:DecisionResult<DeveloperResult>;
     try{
       const output=await this.#runners.developer!(assignment,this.context(assignment),{...options,baselineEvidence,scoutClarifications:this.#clarificationDelivery(),reworkBase:base,
-        ...(this.#latestRuntimeDiagnosis()?{runtimeDiagnosis:this.#latestRuntimeDiagnosis()}:{}),...this.#terminalOptions(assignment)});this.acceptChildResult(assignment,output,this.#state.revision);
+        ...(this.#latestDeveloperFailureEvidence()?{runtimeDiagnosis:this.#latestDeveloperFailureEvidence()}:{}),...this.#terminalOptions(assignment)});this.acceptChildResult(assignment,output,this.#state.revision);
       if(output.result.blockedReason){this.#transition('TR-015',this.#state.revision,this.#facts('B'),'Developer reported a bounded blocker');return Object.freeze({decision:'BLOCKED',state:this.state,value:output.result})}
       const terminal=this.#terminalBytes(assignment,output);
       this.#capture=this.#guard.finishRework(base,terminal);this.#recordCapture(this.#capture,this.#state.revision,terminal);
@@ -1449,6 +1449,30 @@ export class CentralOrchestrator {
     const diagnosis=runtime.evidence.diagnosis;
     return [...diagnosis.observed.map(value=>`Observed: ${value}`),...diagnosis.inferred.map(value=>`Hypothesis: ${value}`),
       ...diagnosis.unknown.map(value=>`To verify: ${value}`)].join(' ').slice(0,2048);
+  }
+  /** Bounded failure evidence for a reworking Developer: the full event sequence,
+   * the redacted check output and whether the failure changed since the previous
+   * failed run of the same check. The human gate keeps the short summary above. */
+  #latestDeveloperFailureEvidence():string|undefined{
+    if(!this.#store)return undefined;
+    const candidate=this.#state.candidate,failed=this.#state.validations.map(id=>this.#records.get(id))
+      .map(record=>record?.kind==='ValidationResult'&&record.value.status!=='PASSED'?record.value:undefined)
+      .filter((value):value is ValidationResult=>value!==undefined);
+    const current=failed.findLast(value=>value.candidateGeneration===candidate?.generation&&value.candidateDigest===candidate?.digest);
+    const runtime=current?this.#runtimeForValidation(current):undefined;
+    if(!current||!runtime)return undefined;
+    const previous=failed.findLast(value=>value.commandId===current.commandId&&value.candidateGeneration<current.candidateGeneration);
+    const before=previous?this.#runtimeForValidation(previous):undefined;
+    const logRecord=current.logRef?this.#records.get(current.logRef):undefined;
+    let log:{stdout:string;stderr:string}|undefined;
+    if(logRecord?.kind==='ArtifactRef'){
+      try{
+        const parsed=JSON.parse(Buffer.from(this.#store.read(logRecord.value)).toString('utf8')) as {stdout?:unknown;stderr?:unknown};
+        if(typeof parsed.stdout==='string'&&typeof parsed.stderr==='string')log={stdout:parsed.stdout,stderr:parsed.stderr};
+      }catch{/* An unreadable log is reported as unavailable, never guessed. */}
+    }
+    return developerFailureEvidence({evidence:runtime.evidence,events:runtime.events,...(log?{log}:{}),
+      ...(before?{previousSignature:failureSignature(before.evidence,before.events)}:{})});
   }
   buildReviewPacket(assignment:AssignmentEnvelope,host:ReviewHostPacket):ReviewPacket{
     if(!this.#capture||canonicalize(this.#state.candidate)!==canonicalize(this.#capture.candidate)

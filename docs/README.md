@@ -6,6 +6,7 @@ The README, terminal interface, built-in prompts and generated interface labels 
 
 | Guide | English | Italiano |
 |---|---|---|
+| Roadmap and benchmark | [Read](ROADMAP.md) · [Benchmark](../benchmark/README.md) | [Leggi](it/ROADMAP.md) |
 | Reliability and implementation plan | [Read](RELIABILITY-PLAN.md) | [Leggi](it/RELIABILITY-PLAN.md) |
 | Smaller saved copies | [Read](CANDIDATE-STORAGE.md) | [Leggi](it/CANDIDATE-STORAGE.md) |
 | User manual | [Read](../USER-MANUAL.md) | [Leggi](it/USER-MANUAL.md) |

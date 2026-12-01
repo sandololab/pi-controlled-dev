@@ -125,7 +125,17 @@ async function bundle(t){
   assert.equal(check.ok,true,JSON.stringify(check));
   const packet=buildCompletionPackage(state,records,store);return {root,store,state,records,packet,spec,validation,add};
 }
-async function readyGateWorkflow(t,beforeImplementation=false,taskId='task',reviewFailure=false,stopAnalyzing=false,exhausted=false,reviewRisks=[],scoutRisks=[],forbiddenFile=false,reviewOnly=false,failFirstValidation=false,reviewPacketObserver=()=>{},traceResidue=false,maxInfrastructureRetries=1){
+// A failing check that explains itself, as instrumented project code would: one
+// runtime event with the observed value and an assertion message on stderr.
+const EXPLAINED_CHECK=String.raw`const fs=require('node:fs'),actual=fs.readFileSync('file.txt','utf8');
+if(actual!=='after\n'){
+  process.stdout.write('CONTROLLED_RUNTIME_EVENT '+JSON.stringify({schemaVersion:'controlled.runtime-event.v1',timestamp:new Date().toISOString(),
+    source:'fixture-check',eventType:'content.mismatch',severity:'ERROR',correlationId:'fixture-1',message:'file content differs',
+    data:{expected:'after',actual:actual.trim()}})+'\n');
+  console.error('AssertionError: expected "after" but found '+JSON.stringify(actual.trim()));
+  process.exit(1);
+}`;
+async function readyGateWorkflow(t,beforeImplementation=false,taskId='task',reviewFailure=false,stopAnalyzing=false,exhausted=false,reviewRisks=[],scoutRisks=[],forbiddenFile=false,reviewOnly=false,failFirstValidation=false,reviewPacketObserver=()=>{},traceResidue=false,maxInfrastructureRetries=1,developerOptionsObserver=undefined){
   const {CentralOrchestrator,registeredRoleDispatchers}=await import('../src/orchestrator.ts');
   const root=mkdtempSync(join(tmpdir(),'gate-wiring-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
   const repo=join(root,'repo'),work=join(root,'work'),data=join(root,'data');mkdirSync(repo);mkdirSync(data);
@@ -139,6 +149,7 @@ async function readyGateWorkflow(t,beforeImplementation=false,taskId='task',revi
     retryPolicy:{...f.TaskSpec.retryPolicy,maxInfrastructureRetries,...(exhausted?{maxReworkAttempts:0}:{})},
     validationCommands:[{...f.CommandSpec,executable:process.execPath,argv:['-e',traceResidue?
       "if(!require('node:fs').readFileSync('file.txt','utf8').startsWith('after\\n'))process.exit(1)":
+      developerOptionsObserver?EXPLAINED_CHECK:
       "if(require('node:fs').readFileSync('file.txt','utf8')!=='after\\n')process.exit(1)"]}]};
   spec.specHash=api.hashContract('TaskSpec',spec);
   const output=async(a,result,options)=>{
@@ -151,7 +162,7 @@ async function readyGateWorkflow(t,beforeImplementation=false,taskId='task',revi
   const doubles={
     oracle:(a,p,c,options)=>output(a,{...f.OracleResult,escalationId:p.escalationId,needsHumanDecision:true},options),
     scout:(a,c,options)=>output(a,{...f.ScoutResult,observations:[],risks:scoutRisks,ambiguities:[],recommendedScope:spec.scope},options),
-    developer:(a,c,options)=>{writeFileSync(join(a.workRoot,'file.txt'),failFirstValidation&&!options.reworkBase?'wrong\n':traceResidue?'after\nCONTROLLED_DEV_TEMP_TRACE\n':'after\n');return output(a,{...f.DeveloperResult,tests:[],commandsRun:[],residualRisks:[{schemaVersion:1,id:'host-validation-pending',text:'Host validation pending at handoff',criterionIds:['criterion'],blocking:false}]},options)},
+    developer:(a,c,options)=>{developerOptionsObserver?.(options);writeFileSync(join(a.workRoot,'file.txt'),failFirstValidation&&!options.reworkBase?'wrong\n':traceResidue?'after\nCONTROLLED_DEV_TEMP_TRACE\n':'after\n');return output(a,{...f.DeveloperResult,tests:[],commandsRun:[],residualRisks:[{schemaVersion:1,id:'host-validation-pending',text:'Host validation pending at handoff',criterionIds:['criterion'],blocking:false}]},options)},
     reviewer:async(a,p,c,options)=>{reviewPacketObserver(p);const assessment={schemaVersion:1,status:'PASS',evidenceRefs:['source'],reason:'Host double, not human evidence'},
       behavior=typeof reviewFailure==='function'?reviewFailure(a):reviewFailure;
       if(behavior==='UNKNOWN')throw new Error('TIMEOUT');
@@ -816,6 +827,33 @@ test('runtime validation failure retains evidence across reload, gates bounded r
   assert.ok(packets[0].evidenceRefs.includes(evidenceRef.id));
   assert.ok(o.events.some(value=>value.recordType==='VALIDATION_RECORDED'&&value.evidenceRefs.includes(comparisonRef.id)));
   assert.equal(readFileSync(join(repo,'file.txt'),'utf8'),'before\n');
+});
+test('a reworking Developer receives the observed events, values and check output, not only a summary',async t=>{
+  const {presentHumanGate}=await import('../src/orchestrator.ts');
+  const seen=[];
+  const {o,work}=await readyGateWorkflow(t,true,'task',false,false,false,[],[],false,false,true,()=>{},false,1,options=>seen.push(options));
+  const approve=async request=>o.acceptHumanDecision(request.snapshot,await presentHumanGate(gateChannel(),request));
+  await approve(o.openBeforeImplementation(o.state.revision,'owner'));
+  await o.implement(o.state.revision,work);o.testing(o.state.revision);
+  const failed=o.validateApproved(o.state.revision),failure=failed.value[0],token=failure.id.slice('validation-'.length);
+  assert.equal(failure.status,'FAILED');
+  o.routeFailure({phase:'TESTING',source:'VALIDATION_FAILED',code:'HOST_VALIDATION_FAILED',subjectIds:[failure.id],
+    evidenceRefs:[failure.id,`runtime-evidence-${token}`,`runtime-events-${token}`]},
+    {dispatchOutcome:'KNOWN_FAILED',transientInfrastructure:false,writerTerminal:true,workspaceSafe:true,sameProtocol:true,
+      concreteHumanResolution:false,duplicateEscalation:false},o.state.revision);
+  const gate=o.openBeforeImplementation(o.state.revision,'owner');
+  assert.match(gate.displayText,/Process: FAILED/,'the human gate keeps the short summary');
+  await approve(gate);
+  await o.rework(o.state.revision,`${work}-next`);
+  assert.equal(seen.length,2);
+  assert.equal(seen[0].runtimeDiagnosis,undefined,'the first implementation has no failure to explain');
+  const evidence=seen[1].runtimeDiagnosis;
+  for(const fragment of ['[ERROR] fixture-check content.mismatch — file content differs','data: actual="wrong", expected="after"',
+    'AssertionError: expected "after" but found "wrong"','first recorded failure of this check','exit code 1'])
+    assert.ok(evidence.includes(fragment),`${fragment} missing from:\n${evidence}`);
+  assert.ok(!evidence.includes('CONTROLLED_RUNTIME_EVENT'),'events are delivered once, parsed and redacted');
+  o.testing(o.state.revision);
+  assert.equal(o.validateApproved(o.state.revision).decision,'DISPATCH_REVIEWER');
 });
 async function reviewerRedispatchWorkflow(t){
   const {presentHumanGate}=await import('../src/orchestrator.ts');let calls=0;const packets=[];

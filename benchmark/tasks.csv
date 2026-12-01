@@ -1,0 +1,11 @@
+task_id,category,repository,commit,request,acceptance_check
+small-1,small,,,,
+small-2,small,,,,
+small-3,small,,,,
+feature-1,feature,,,,
+feature-2,feature,,,,
+bug-hard-1,bug-hard,,,,
+bug-hard-2,bug-hard,,,,
+repeat-1,repeat,,,,
+repeat-2,repeat,,,,
+interrupt-1,interrupt,,,,

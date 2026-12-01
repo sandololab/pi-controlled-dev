@@ -26,7 +26,7 @@ pi-controlled-dev does not bundle or import pi-subagents. Compatibility is deter
 
 ## Install from GitHub
 
-Use a dedicated Pi profile and install the packages locally from the project folder. Loading this extension restricts the parent model to read-only tools for the whole session, including after a task finishes. The Developer works through the controlled workflow; the parent does not write the implementation.
+Use a dedicated Pi profile and install the packages locally from the project folder. Loading this extension restricts the parent model to Pi's builtin read-only tools (`read`, `grep`, `find`, `ls`) for the whole session, including after a task finishes. The Developer works through the controlled workflow; the parent does not write the implementation.
 
 ```sh
 export PI_CODING_AGENT_DIR="$HOME/.pi-controlled-dev"

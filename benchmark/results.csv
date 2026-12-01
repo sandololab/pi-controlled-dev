@@ -1,0 +1,1 @@
+run_id,task_id,arm,model,human_minutes,interventions,wall_minutes,cost_usd,outcome,out_of_scope_files,debug_iterations,interrupted,recovered,later_defects,notes

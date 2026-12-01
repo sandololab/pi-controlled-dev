@@ -207,7 +207,7 @@ Development needs a clean Git baseline with at least one commit. The package mus
 
 ## Use a dedicated Pi profile
 
-While this extension is loaded, the parent conversation model is read-only for the entire session, including after completion. In a dedicated terminal:
+While this extension is loaded, the parent conversation model can only use Pi's builtin read-only tools (`read`, `grep`, `find`, `ls`) for the entire session, including after completion. In a dedicated terminal:
 
 ```sh
 export PI_CODING_AGENT_DIR="$HOME/.pi-controlled-dev"
@@ -325,7 +325,7 @@ The host records process results and bounded structured runtime events emitted b
 
 Checks shows outcomes, observations, cautious hypotheses and missing information; Activity shows when evidence was collected; Technical details links logs/artifacts. Explanations cannot turn failures into passes.
 
-Permitted rework requires fresh authorization in supervised mode. Developer may add temporary traces/counters only in approved candidate files. Diagnostic-only traces must leave the final result; permanent logging changes require ordinary review. Extra files still require scope approval.
+Permitted rework requires fresh authorization in supervised mode. The reworking Developer receives the failure evidence the host observed: the complete runtime event sequence with values and metrics, the redacted check output, and whether the failure is the same as or different from the previous failed attempt of that check. The approval dialog keeps a short summary. Developer may add temporary traces/counters only in approved candidate files. Diagnostic-only traces must leave the final result; permanent logging changes require ordinary review. Extra files still require scope approval.
 
 After correction, the host reruns **the same check**, preserves before/after evidence and gives Reviewer outcomes/events/metrics plus the actual patch. Reviewer checks for bypassed validation. Existing rework limits apply; incomplete execution/evidence blocks completion. No JSONL, code or test command is required from the user to start diagnosis.
 
@@ -452,7 +452,7 @@ A statement that changes were not applied to the host workspace can be expected:
 
 # Safety and limitations
 
-Parent model tools remain read-only for the loaded extension's whole session, including completion and late notifications. Use a separate normal Pi session/profile for unrestricted coding.
+Parent model tools remain limited to Pi's builtin `read`, `grep`, `find` and `ls` for the loaded extension's whole session, including completion and late notifications. Only Pi's own builtins with canonical metadata are exposed; a namesake from an extension or SDK is blocked. Use a separate normal Pi session/profile for unrestricted coding.
 
 This is tool control inside a trusted Pi process, not an operating-system sandbox. A malicious host extension or destructive validation program is not made safe by the workflow. Avoid passwords/tokens/keys in tasks; artifact inspection is not universal secret recognition. Process-crash probes cannot guarantee every filesystem, hardware cache or power-loss behavior. Missing authority or evidence causes a stop rather than invented success.
 

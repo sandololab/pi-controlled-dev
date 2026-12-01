@@ -6,6 +6,7 @@ README, interfaccia terminale, prompt inclusi ed etichette generate sono in ingl
 
 | Guida | Italiano | English |
 |---|---|---|
+| Roadmap e benchmark | [Leggi](ROADMAP.md) · [Benchmark](../../benchmark/README.md) | [Read](../ROADMAP.md) |
 | Affidabilità: piano e verifiche | [Leggi](RELIABILITY-PLAN.md) | [Read](../RELIABILITY-PLAN.md) |
 | Ridurre le copie salvate | [Leggi](CANDIDATE-STORAGE.md) | [Read](../CANDIDATE-STORAGE.md) |
 | Manuale utente | [Leggi](USER-MANUAL.md) | [Read](../../USER-MANUAL.md) |

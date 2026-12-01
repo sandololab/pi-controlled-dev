@@ -61,7 +61,7 @@ const bilingualDocs = [
   "docs/it/VALIDATION.md"
 ];
 const paperclipAssets = ['README.md','client.mjs','controller.mjs','conversation.mjs','daemon.mjs','protocol.mjs','worker.mjs'].map(name=>'integrations/paperclip/'+name);
-const expected = [...paperclipAssets,'test/external-human-paperclip.test.mjs','test/paperclip-daemon.test.mjs','test/paperclip-conversation.test.mjs','test/paperclip-worker.test.mjs','docs/CANDIDATE-STORAGE.md','docs/it/CANDIDATE-STORAGE.md','test/candidate-storage.test.mjs','docs/RELIABILITY-PLAN.md','docs/it/RELIABILITY-PLAN.md','test/host-command.test.mjs','test/host-command-recovery.test.mjs','test/workflow-checkpoint.test.mjs','test/candidate-read-reuse.test.mjs','test/review-preparation.test.mjs',
+const expected = [...paperclipAssets,'test/external-human-paperclip.test.mjs','test/paperclip-daemon.test.mjs','test/paperclip-conversation.test.mjs','test/paperclip-worker.test.mjs','docs/CANDIDATE-STORAGE.md','docs/it/CANDIDATE-STORAGE.md','test/candidate-storage.test.mjs','docs/RELIABILITY-PLAN.md','docs/it/RELIABILITY-PLAN.md','docs/ROADMAP.md','docs/it/ROADMAP.md','benchmark/README.md','benchmark/tasks.csv','benchmark/results.csv','benchmark/summarize.mjs','test/benchmark-summary.test.mjs','test/host-command.test.mjs','test/host-command-recovery.test.mjs','test/workflow-checkpoint.test.mjs','test/candidate-read-reuse.test.mjs','test/review-preparation.test.mjs',
   ...bilingualDocs, 'test/language.test.mjs', ...releaseModules,
   '.github/workflows/ci.yml', 'CHANGELOG.md', 'docs/integrations/paperclip.md', 'test/local-continuation.test.mjs',
   'test/proposal-waiting-ux.test.mjs','test/project-opening-preview.test.mjs','test/developer-baseline.test.mjs',

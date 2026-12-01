@@ -109,3 +109,46 @@ test('real Node scenario fails, yields bounded JSONL, receives a candidate-only 
     assert.equal(git(repo,'rev-parse','HEAD'),base);
   });
 });
+
+const failedEvidence=(more={})=>({schemaVersion:1,id:'runtime-evidence-x',taskId:'task-1',validationId:'validation-x',scenarioId:'test-1',
+  commandHash:'a'.repeat(64),candidateDigest:'b'.repeat(64),candidateGeneration:1,startedAt:'2026-09-30T00:00:00.000Z',
+  endedAt:'2026-09-30T00:00:01.000Z',exitCode:1,status:'FAILED',complete:true,eventCount:1,eventLogRef:'events-x',redactions:0,
+  summary:'failed',importantObservations:[],metrics:{},diagnosis:runtime.runtimeDiagnosis('FAILED',[event()],true),...more});
+
+test('failure signature identifies how a check failed, not which run observed it',()=>{
+  const signature=runtime.failureSignature(failedEvidence(),[event()]);
+  // Run-specific identity, timestamps and values do not change the signature.
+  assert.equal(runtime.failureSignature(failedEvidence({id:'other',validationId:'validation-y',candidateGeneration:2}),
+    [event({timestamp:'2026-10-01T00:00:00.000Z',message:'other text',data:{intermediate:9}})]),signature);
+  // INFO/DEBUG noise does not either.
+  assert.equal(runtime.failureSignature(failedEvidence(),[event(),event({severity:'INFO',eventType:'step'})]),signature);
+  // A different exit code, error kind or check is a different failure.
+  assert.notEqual(runtime.failureSignature(failedEvidence({exitCode:2}),[event()]),signature);
+  assert.notEqual(runtime.failureSignature(failedEvidence(),[event({eventType:'parse.failed'})]),signature);
+  assert.notEqual(runtime.failureSignature(failedEvidence({scenarioId:'test-2'}),[event()]),signature);
+});
+
+test('Developer failure evidence carries the full event sequence, values and redacted check output',()=>{
+  const rows=[event({severity:'DEBUG',eventType:'input.read',data:{size:3}}),event({severity:'INFO',eventType:'step.done',metrics:{elapsedMs:4}}),event()];
+  const log={stdout:`ok 1 - parses\n${runtime.RUNTIME_EVENT_PREFIX}{"ignored":true}\nnot ok 2 - computes\n`,stderr:'AssertionError: expected 5, got 4\n'};
+  const text=runtime.developerFailureEvidence({evidence:failedEvidence({eventCount:3}),events:rows,log});
+  for(const fragment of ['[DEBUG] calculator input.read','data: size=3','metrics: elapsedMs=4','[ERROR] calculator calculation.failed',
+    'data: intermediate=4','AssertionError: expected 5, got 4','not ok 2 - computes','first recorded failure','exit code 1'])
+    assert.ok(text.includes(fragment),`${fragment} missing from:\n${text}`);
+  assert.ok(!text.includes(runtime.RUNTIME_EVENT_PREFIX),'event lines appear once, as parsed events');
+  const signature=runtime.failureSignature(failedEvidence(),rows);
+  assert.match(runtime.developerFailureEvidence({evidence:failedEvidence(),events:rows,log,previousSignature:signature}),/SAME as the previous failed attempt/);
+  assert.match(runtime.developerFailureEvidence({evidence:failedEvidence(),events:rows,log,previousSignature:'0'.repeat(16)}),/DIFFERENT from the previous/);
+  assert.match(runtime.developerFailureEvidence({evidence:failedEvidence(),events:rows}),/Check output: not available/);
+});
+
+test('Developer failure evidence stays within its byte budget and keeps both ends of long outputs',()=>{
+  const rows=Array.from({length:32},(_,i)=>event({eventType:`step.${i}`,message:'m'.repeat(250),data:{index:i,phase:'compute'}}));
+  const stdout=Array.from({length:4000},(_,i)=>`line ${i}`).join('\n')+'\nFINAL FAILURE LINE\n';
+  const text=runtime.developerFailureEvidence({evidence:failedEvidence({eventCount:32}),events:rows,log:{stdout,stderr:''}});
+  assert.ok(Buffer.byteLength(text,'utf8')<=runtime.DEVELOPER_EVIDENCE_LIMITS.total);
+  assert.ok(text.includes('step.0')&&text.includes('step.31'),'first and last events are kept');
+  assert.match(text,/events omitted/);
+  assert.ok(text.includes('FINAL FAILURE LINE'),'the end of the output, where failures are summarized, is kept');
+  assert.match(text,/earlier output omitted/);
+});

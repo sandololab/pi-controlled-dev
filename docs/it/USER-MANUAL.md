@@ -489,7 +489,7 @@ Se una verifica non passa, il package registra il risultato del processo e, quan
 
 In **Checks** trovi il risultato, le osservazioni, le ipotesi prudenti e le informazioni ancora mancanti. **Activity** indica quando l'evidenza è stata raccolta. I riferimenti ai log e agli artifact sono nei **Technical details**. Una spiegazione non trasforma un test fallito in un test superato.
 
-Quando è disponibile un tentativo di correzione, il package chiede nuovamente la tua autorizzazione prima di affidarlo al Developer. Il Developer può aggiungere tracce o contatori temporanei soltanto nella copia candidata e nei file ammessi dallo scope. Le tracce usate solo per la diagnosi devono sparire dal risultato finale; una modifica di logging destinata a restare nel prodotto va invece valutata come cambiamento ordinario. Se servono altri file, il normale controllo di estensione dello scope resta obbligatorio.
+Quando è disponibile un tentativo di correzione, il package chiede nuovamente la tua autorizzazione prima di affidarlo al Developer. Il Developer riceve le prove osservate dall'host: la sequenza completa degli eventi con valori e metriche, l'output della verifica con i segreti oscurati e l'indicazione se il fallimento è uguale o diverso dal tentativo precedente sulla stessa verifica. Il dialogo di autorizzazione mostra solo un riepilogo. Il Developer può aggiungere tracce o contatori temporanei soltanto nella copia candidata e nei file ammessi dallo scope. Le tracce usate solo per la diagnosi devono sparire dal risultato finale; una modifica di logging destinata a restare nel prodotto va invece valutata come cambiamento ordinario. Se servono altri file, il normale controllo di estensione dello scope resta obbligatorio.
 
 Dopo la correzione il package esegue **la stessa verifica**, conserva le evidenze prima e dopo e mostra al Reviewer il confronto tra esito, eventi e metriche disponibili. Il Reviewer controlla anche la modifica effettiva e che la verifica non sia stata aggirata. Il ciclo usa il limite di rework già previsto: non riparte all'infinito. Se l'esecuzione o l'evidenza è incompleta, l'esito resta incerto e il completamento viene bloccato. Non devi scrivere JSONL, codice o comandi di test per avviare questa diagnosi.
 
@@ -750,7 +750,7 @@ Se un agente dice che la modifica «non è stata applicata al workspace host», 
 
 # Sicurezza e limiti
 
-La conversazione principale rimane read-only mentre l'estensione è caricata. Il package non riabilita gli strumenti di scrittura dopo un completamento o una notifica ritardata. Usa un profilo o una sessione separata per il normale coding Pi.
+La conversazione principale rimane in sola lettura mentre l'estensione è caricata: può usare soltanto gli strumenti integrati di Pi `read`, `grep`, `find` e `ls`. Un omonimo registrato da un'estensione o dall'SDK viene bloccato. Il package non riabilita gli strumenti di scrittura dopo un completamento o una notifica ritardata. Usa un profilo o una sessione separata per il normale coding Pi.
 
 Questo è un controllo degli strumenti dentro un processo Pi fidato, non una sandbox del sistema operativo. Un'estensione host malevola o un programma di verifica distruttivo non diventano sicuri grazie a questo workflow. Scegli con attenzione le estensioni e i comandi.
 

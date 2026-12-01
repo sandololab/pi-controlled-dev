@@ -1,0 +1,166 @@
+# Roadmap
+
+**English** · [Italiano](it/ROADMAP.md)
+
+Goal: Pi stays as fluid as it is without the package. When you delegate, you get
+verifiable evidence, debugging grounded in observed behaviour and a reliable
+project memory. Small work must stay cheap; delegated and autonomous work must
+save supervision.
+
+The package is not yet in use, so this roadmap allows breaking changes to the
+interface and the workflow. Progress is measured with the
+[benchmark](../benchmark/README.md), not only with the test suites.
+
+## Invariants
+
+Interfaces, flows and proportions may change. These guarantees may not, and each
+keeps dedicated tests:
+
+1. **Host authority.** No agent authorizes itself or declares work finished.
+2. **Content-bound approvals.** An approval applies to one exact version, once.
+3. **Proven regressions.** A regression test fails on the baseline and passes on the candidate.
+4. **Separate integration.** A completed task is not integrated code.
+5. **No false verification.** Work that did not pass through the workflow is never shown as verified.
+6. **Temporary traces never reach the result.**
+7. **Human-only decisions stay human,** including under Paperclip.
+
+## Findings that shaped the plan
+
+- The parent model was limited to `read` for the whole session: it could not
+  even search the code. *(Fixed in phase 0.)*
+- A reworking Developer received a summary of at most 2 KiB: process status, up
+  to four ERROR events without their values, and a generic hint. Event data and
+  metrics, DEBUG/INFO/WARN events and the check output never reached it, while
+  the Reviewer received the full comparison. *(Fixed in phase 0.)*
+- A failed host validation is routed with its run-specific validation ID as the
+  failure subject, so two identical failures of the same check never share a
+  fingerprint: "the same failure repeated" is never detected.
+- No production path opens an escalation or consults the Oracle. The Oracle is
+  registered, documented and tested in isolation, but unreachable in real use.
+  Fixing the fingerprint alone would turn a repeated failure into a block, so
+  both changes belong to phase 2.
+- Observing with instrumentation costs a rework attempt (traces must be in a
+  candidate the host runs), and the default rework cap is 2.
+- In supervised mode every correction needs a new human approval.
+
+## Phases
+
+Each phase closes when its exit criterion holds and the benchmark has been rerun.
+
+### Phase 0 — Measure and quick fixes
+
+- [x] Parent model gets Pi's builtin `grep`, `find` and `ls` besides `read`,
+      with the same canonical-metadata check; namesakes stay blocked.
+- [x] Reworking Developer receives the full failure evidence: every runtime
+      event with data and metrics, the redacted check output and whether the
+      failure signature is the same as the previous failed attempt.
+- [x] Stable failure signature (`failureSignature`), independent of the run.
+- [x] Benchmark protocol, task and result templates, summary script.
+- [ ] Fill the task catalogue and record the baseline runs (`pi-prompt` and the
+      current version). Needs real projects and model runs.
+- [ ] Automatic formatting and a line-length limit for `src/`. Done as a
+      separate mechanical change, right before phase 1 splits the large modules,
+      so the diff stays reviewable.
+
+**Exit:** a measured baseline exists; the two delivery defects are covered by tests.
+
+### Phase 1 — Pi stays Pi
+
+- Three working modes replace the session-wide lock: **free** (default with a
+  person; direct edits are recorded and labelled unverified), **task** (parent
+  read-only only while a task or workspace lock is active), **strict** (current
+  behaviour, imposed by the Paperclip adapter or configuration).
+- Automatic session persistence and "resume the last work".
+- A single `/dev continue` that chooses between recover, reconcile, repair and
+  resume, or explains which proof is missing.
+
+**Exit:** a person runs a task and then edits freely in the same session; after a
+restart one command resumes the work.
+
+### Phase 2 — Debug lab
+
+- **Observation steps.** The Developer adds marked traces and asks the host to
+  run an already approved command; it receives events and output and decides to
+  observe again or fix. Observations have their own budget and do not consume
+  rework attempts. No shell is ever granted.
+- **Traces as a separate layer** over the candidate, excluded by the host from
+  the final change; the marker check stays as a second line of defence.
+- **Same context** between hypothesis, observation and fix (`fork` context).
+- **Debug-sized limits** with event aggregation (counts, first/last value, samples).
+- **Repetition and progress.** Route validation failures by `failureSignature`;
+  wire escalation and the Oracle into production; a changed failure counts as
+  progress within an overall cap.
+- **Dossier** when the budget ends: hypotheses, changes, results and events;
+  options to extend the budget, start a new task from the dossier or continue
+  by hand. Proposes lessons for Project Memory.
+- **`/dev diagnose`**: diagnosis on a disposable copy, without changing code.
+
+**Exit:** on the benchmark's `bug-hard` tasks, at least two observe-and-fix
+rounds fit the default budget, with no trace residue.
+
+### Phase 3 — Rigour levels and approvals
+
+| Level | When | Includes |
+|---|---|---|
+| **Quick** | Few known files, low risk | No Scout; Developer with observations; host validation; Reviewer above a threshold; one "accept and integrate" confirmation |
+| **Standard** | Default | Scout proposal, full review |
+| **Rigorous** | Critical code or required by Paperclip | Mandatory regression proof, one confirmation per step, strict mode |
+| **Autonomous** | Planned work | Plan and budget approved once; new questions only on material change |
+
+- The host proposes the level from risk (paths, size, dependencies, existing
+  tests). People may raise it; a Paperclip agent cannot go below its floor.
+- One approval up front covers objective, files, checks and budget (rework,
+  observations, cost).
+- A result card: what changed, how it was verified (regression proven, tests
+  passed, review only, unverified), residual risks, proposed lesson, actions.
+- Internal vocabulary (candidate, incarnation, checkpoint) moves to technical details.
+
+**Exit:** a Quick task needs one confirmation; human minutes per task drop measurably
+against the phase 0 baseline.
+
+### Phase 4 — Open memory
+
+- Read-only memory query tool for any Pi session, compatible with strict mode.
+- Generated `AGENTS.md` projection of active decisions, conventions and
+  constraints (structured records remain authoritative).
+- One review inbox for proposals; under Paperclip, one human request.
+- Assisted lesson selection with the reason recorded; initial import of
+  existing ADRs and documents as proposals.
+
+**Exit:** fewer repeated mistakes on the benchmark's `repeat` tasks.
+
+### Phase 5 — Headless API and Paperclip
+
+- One API (`start`, `status`, `continue`, `observe`, `decide`, `cancel`,
+  `result`) returning JSON with the next possible action, used by both the TUI
+  and Paperclip.
+- An installation doctor: sandbox, private directory, manifest, persistent
+  service, locks and version compatibility.
+- Live end-to-end acceptance on a real Paperclip.
+
+**Exit:** request, human intervention, wake-up, same session and integration work
+on a real Paperclip.
+
+### Phase 6 — Release
+
+- Decide licence and npm publication.
+- One-page quick start; move internal reports (WAL audit, historical matrices,
+  reliability plan) under `docs/internal`.
+- Publish the benchmark results.
+
+**Exit:** a new user completes a first task reading only the quick start.
+
+## Internal architecture
+
+Split the code into three layers while phases 1–3 touch it: **core** (contracts,
+state machine, store), **engine** (roles, validation, debug lab, memory) and
+**surfaces** (TUI, API, Paperclip). The orchestrator (about 2,000 lines) and the
+production bridge (about 1,100 lines) are the first candidates.
+
+## Removed or replaced
+
+- Session-wide parent lock → working modes.
+- Recovery verbs in the interface → `continue` (they stay internal).
+- One execution per planned task → re-execution from the dossier, history kept.
+- Fixed rework cap of 2 → budget of rework, observations and cost approved up front.
+- One approval per correction in supervised mode → one approval per budget.

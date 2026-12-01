@@ -1,5 +1,5 @@
 import { Buffer, isUtf8 } from 'node:buffer';
-import { canonicalize } from './contracts.js';
+import { canonicalize, hashCanonical } from './contracts.js';
 
 /** Child processes may emit these lines on stdout/stderr. The host extracts them
  * into a separate, bounded JSONL artifact; ordinary test output is not an event. */
@@ -127,6 +127,94 @@ export function runtimeDiagnosis(status:RuntimeEvidence['status'],events:readonl
   const unknown=complete?status==='FAILED'&&!errors.length?["The process failed, but events do not identify the cause."]:[]
     :["Incomplete evidence: neither a cause nor a successful outcome can be established."];
   return {observed,inferred,unknown};
+}
+/** Stable identity of *how* a check failed, independent of the run that observed it.
+ * Two failures share a signature when the same approved command ends with the same
+ * status and exit code and reports the same set of ERROR/WARN event kinds. Messages
+ * and values are deliberately excluded: they often carry run-specific data. */
+export function failureSignature(evidence:Pick<RuntimeEvidence,'scenarioId'|'commandHash'|'status'|'exitCode'>,
+  events:readonly RuntimeEvent[]):string{
+  const kinds=[...new Set(events.filter(row=>row.severity==='ERROR'||row.severity==='WARN')
+    .map(row=>`${row.severity}:${row.source}:${row.eventType}`))].sort();
+  return hashCanonical({schemaVersion:1,scenarioId:evidence.scenarioId,commandHash:evidence.commandHash,
+    status:evidence.status,exitCode:evidence.exitCode,kinds}).slice(0,16);
+}
+
+/** Size budget for the failure evidence handed to a reworking Developer. */
+export const DEVELOPER_EVIDENCE_LIMITS=Object.freeze({total:16*1024,events:8*1024,log:6*1024});
+
+export interface DeveloperFailureEvidenceInput {
+  readonly evidence:RuntimeEvidence;
+  readonly events:readonly RuntimeEvent[];
+  /** Redacted output already stored by the validation runner; absent when unreadable. */
+  readonly log?:{readonly stdout:string;readonly stderr:string};
+  /** Signature of the previous failed run of the same check, if any. */
+  readonly previousSignature?:string;
+}
+
+function formatScalars(values:Readonly<Record<string,Scalar>>|undefined):string{
+  return Object.entries(values??{}).map(([name,value])=>`${name}=${JSON.stringify(value)}`).join(', ');
+}
+function formatEvent(row:RuntimeEvent):string{
+  const data=formatScalars(row.data),metrics=formatScalars(row.metrics);
+  return `[${row.severity}] ${row.source} ${row.eventType}${row.message?` — ${row.message}`:''}`
+    +`${data?` | data: ${data}`:''}${metrics?` | metrics: ${metrics}`:''}`;
+}
+/** Keep the beginning and the end of a sequence of lines within a byte budget. */
+function boundLines(lines:readonly string[],budget:number,unit:string):string[]{
+  const size=(line:string)=>Buffer.byteLength(line,'utf8')+1;
+  if(lines.reduce((total,line)=>total+size(line),0)<=budget)return [...lines];
+  const head:string[]=[],tail:string[]=[];let used=0,start=0,end=lines.length-1;
+  while(start<=end){
+    const next=head.length<=tail.length?lines[start]!:lines[end]!;
+    if(used+size(next)>budget-64)break;
+    used+=size(next);
+    if(head.length<=tail.length){head.push(next);start++}else{tail.unshift(next);end--}
+  }
+  return [...head,`… ${end-start+1} ${unit} omitted …`,...tail];
+}
+function tail(text:string,budget:number):string{
+  const bytes=Buffer.from(text,'utf8');
+  if(bytes.byteLength<=budget)return text;
+  // Drop a possibly split leading character and the partial first line.
+  const cut=Buffer.from(bytes.subarray(bytes.byteLength-budget)).toString('utf8').replace(/^[^\n]*\n/,'');
+  return `… earlier output omitted …\n${cut}`;
+}
+function cleanLog(text:string):string{
+  return text.split('\n').filter(line=>!line.startsWith(RUNTIME_EVENT_PREFIX)).join('\n').replace(/\s+$/,'');
+}
+
+/** Everything the host observed about a failed check, as bounded untrusted text for
+ * the Developer: full event sequence (all severities, data and metrics), the redacted
+ * test output and whether the failure changed since the previous attempt. It grants
+ * no authority; the host still reruns the same approved check. */
+export function developerFailureEvidence(input:DeveloperFailureEvidenceInput):string{
+  const {evidence,events}=input,signature=failureSignature(evidence,events);
+  const comparison=input.previousSignature===undefined?'first recorded failure of this check'
+    :input.previousSignature===signature?'SAME as the previous failed attempt: the last change did not alter how the check fails; revisit the hypothesis'
+    :'DIFFERENT from the previous failed attempt: the failure changed';
+  const {diagnosis}=evidence;
+  const sections=[
+    `Failed check: ${evidence.scenarioId} (candidate generation ${evidence.candidateGeneration}); status ${evidence.status}; exit code ${evidence.exitCode??'none'}; evidence ${evidence.complete?'complete':'INCOMPLETE'}.`,
+    `Failure signature ${signature}: ${comparison}.`,
+    ['Host diagnosis:',...diagnosis.observed.map(v=>`- Observed: ${v}`),...diagnosis.inferred.map(v=>`- Hypothesis: ${v}`),
+      ...diagnosis.unknown.map(v=>`- To verify: ${v}`)].join('\n'),
+    [`Runtime events (${events.length}, in order, all severities):`,
+      ...(events.length?boundLines(events.map(formatEvent),DEVELOPER_EVIDENCE_LIMITS.events,'events'):['(none)'])].join('\n'),
+  ];
+  if(!input.log)sections.push('Check output: not available.');
+  else{
+    const stderr=cleanLog(input.log.stderr),stdout=cleanLog(input.log.stdout),half=Math.floor(DEVELOPER_EVIDENCE_LIMITS.log/2);
+    const stderrBudget=stdout?half:DEVELOPER_EVIDENCE_LIMITS.log,stdoutBudget=stderr?half:DEVELOPER_EVIDENCE_LIMITS.log;
+    sections.push(['Check output (redacted by the host):',
+      `--- stderr ---\n${stderr?tail(stderr,stderrBudget):'(empty)'}`,
+      `--- stdout ---\n${stdout?tail(stdout,stdoutBudget):'(empty)'}`].join('\n'));
+  }
+  const text=sections.join('\n\n'),bytes=Buffer.from(text,'utf8');
+  if(bytes.byteLength<=DEVELOPER_EVIDENCE_LIMITS.total)return text;
+  // Keep the header and the events; the end of the output is what gets cut.
+  const marker='\n… truncated to the evidence size limit …';
+  return Buffer.from(bytes.subarray(0,DEVELOPER_EVIDENCE_LIMITS.total-Buffer.byteLength(marker,'utf8'))).toString('utf8').replace(/\uFFFD$/,'')+marker;
 }
 export function compareRuntimeEvidence(before:RuntimeEvidence,beforeEvents:readonly RuntimeEvent[],after:RuntimeEvidence,afterEvents:readonly RuntimeEvent[]):RuntimeComparison{
   if(before.scenarioId!==after.scenarioId||before.commandHash!==after.commandHash||before.taskId!==after.taskId

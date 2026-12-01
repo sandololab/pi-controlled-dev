@@ -240,6 +240,9 @@ test('public new connects native wizard to read-only pre-task Scout before freez
 });
 
 for(const recovery of ['retry in panel','return and retry command'])test(`failed project planning preserves goal, reports connection error and supports ${recovery}`,async t=>{
+  // Asserts strict behaviour; free mode is covered by test/parent-mode.test.mjs.
+  const previousMode=process.env.PI_CONTROLLED_DEV_MODE;process.env.PI_CONTROLLED_DEV_MODE='strict';
+  t.after(()=>{if(previousMode===undefined)delete process.env.PI_CONTROLLED_DEV_MODE;else process.env.PI_CONTROLLED_DEV_MODE=previousMode});
  const {execFileSync}=await import('node:child_process'),{ProjectPlanningRepository}=await import('../src/project-planning-repository.ts'),{default:extension}=await import('../extensions/controlled-dev.ts');
  const {root,repo,bus}=setup(t),data=join(root,'profile');mkdirSync(data);const old=process.env.PI_CODING_AGENT_DIR;process.env.PI_CODING_AGENT_DIR=data;t.after(()=>old===undefined?delete process.env.PI_CODING_AGENT_DIR:process.env.PI_CODING_AGENT_DIR=old);
  const git=(...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();git('init','-q');git('add','README.md');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','Baseline');

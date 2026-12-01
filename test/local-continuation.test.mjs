@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,existsSync,rmSync,appendFileSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,existsSync,rmSync,appendFileSync,chmodSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
@@ -53,9 +53,21 @@ test('two independent processes competing for one completed release admit exactl
  assert.ok(existsSync(f.locks.task.path));assert.ok(existsSync(f.locks.workspace.path));
 });
 
-test('different owner, altered ledger head and changed lock token do not become continuation authority',t=>{
- const different=fixture(t);different.workflow.releaseOnSessionShutdown(different.session);
- assert.throws(()=>acquire(different,'another-session'));assert.equal(existsSync(different.locks.workspace.path),false);
+test('a different successor session may consume an orderly release exactly once',t=>{
+ const f=fixture(t),before=DurableStore.load(f.storeRoot);f.workflow.releaseOnSessionShutdown(f.session);
+ const next=acquire(f,'another-session');assert.ok(next);assert.equal(next.manager.ownerSessionId,'another-session');
+ assert.equal(next.locks.task.record.ownerSessionId,'another-session');assert.deepEqual(next.ledger,before);
+ assert.equal(before.state.ownerSessionId,'owner','the ledger owner changes only through the recorded takeover');
+ assert.throws(()=>acquire(f,'owner'),'the original session cannot consume it a second time');
+ assert.throws(()=>acquire(f,'third-session'));
+});
+
+test('a release whose recorded owner differs from the ledger owner, an altered ledger head and a changed lock token do not become continuation authority',t=>{
+ const foreign=fixture(t);foreign.workflow.releaseOnSessionShutdown(foreign.session);
+ const name=completed(foreign)[0],complete=JSON.parse(readFileSync(join(foreign.storeRoot,'artifacts',name),'utf8'));
+ const releasePath=join(foreign.storeRoot,complete.release.relativeStorePath),record=JSON.parse(readFileSync(releasePath,'utf8'));
+ chmodSync(releasePath,0o600);writeFileSync(releasePath,JSON.stringify({...record,ownerSessionId:'forged-owner'}));
+ assert.throws(()=>acquire(foreign,'another-session'));assert.equal(existsSync(foreign.locks.workspace.path),false);
  const changedHead=fixture(t);changedHead.workflow.releaseOnSessionShutdown(changedHead.session);
  appendFileSync(join(changedHead.storeRoot,'events.jsonl'),'partial-uncommitted-event');
  assert.throws(()=>acquire(changedHead));assert.equal(existsSync(changedHead.locks.workspace.path),false);
@@ -65,9 +77,12 @@ test('different owner, altered ledger head and changed lock token do not become 
  assert.ok(existsSync(changedToken.locks.workspace.path));
 });
 
-test('missing or different persisted session is rejected without releasing the existing pair',t=>{
- for(const kind of ['missing','different']){const f=fixture(t);if(kind==='different')writeFileSync(f.session,JSON.stringify({type:'session',id:'foreign',cwd:f.repo})+'\n');
-  assert.throws(()=>f.workflow.releaseOnSessionShutdown(kind==='missing'?undefined:f.session));assert.equal(completed(f).length,0);
+test('an unsaved Pi session still releases in order; a session file of another session or folder is rejected',t=>{
+ for(const kind of ['undefined','absent']){const f=fixture(t);rmSync(f.session);
+  f.workflow.releaseOnSessionShutdown(kind==='undefined'?undefined:f.session);assert.equal(completed(f).length,1);
+  assert.ok(acquire(f,'new-session'));}
+ for(const header of [{type:'session',id:'foreign'},{type:'session',id:'owner',cwd:'/elsewhere'}]){const f=fixture(t);writeFileSync(f.session,JSON.stringify({...header,cwd:header.cwd??f.repo})+'\n');
+  assert.throws(()=>f.workflow.releaseOnSessionShutdown(f.session));assert.equal(completed(f).length,0);
   assert.ok(f.manager.verifyTaskLock(f.locks.task));assert.ok(f.manager.verifyWorkspaceLock(f.locks.workspace));}
 });
 
@@ -106,7 +121,7 @@ test('live or unknown children and unbound host command journals cannot produce 
  assert.equal(completed(f).length,0);assert.ok(f.manager.verifyTaskLock(f.locks.task));assert.ok(f.manager.verifyWorkspaceLock(f.locks.workspace));
 });
 
-test('an existing pending implementation gate can be re-presented and accepted after same-owner orderly recovery',async t=>{
+for(const successor of ['owner','new-session'])test(`an existing pending implementation gate can be re-presented and accepted after orderly recovery by ${successor==='owner'?'the same':'a different'} session`,async t=>{
  const {currentProcessIncarnation}=await import('../src/process-incarnation.ts');
  if(!currentProcessIncarnation()){t.skip('PROCESS_INCARNATION_UNAVAILABLE: requires the authorized runtime process environment');return;}
  const {restartFixture}=await import('./recovery-fixture.mjs');
@@ -117,14 +132,16 @@ test('an existing pending implementation gate can be re-presented and accepted a
  assert.equal(before.state.runs.length,1);assert.equal(before.state.runs[0].role,'Scout');assert.ok(before.state.runs[0].resultRef);
  const session=join(base,'saved-session.jsonl');writeFileSync(session,JSON.stringify({type:'session',version:3,id:'owner',cwd:f.repo})+'\n'+JSON.stringify({type:'message',message:{role:'user',content:'Persistence fixture'}})+'\n');
  original.releaseOnSessionShutdown(session);
- const authority=takeOverWorkflow(f.data,f.storeRoot,'owner','Resume the same saved session',inspect);
+ const authority=takeOverWorkflow(f.data,f.storeRoot,successor,'Resume saved work',inspect);
  assert.equal(authority.classification,'VERIFIED_LOCAL_ORDERLY_RELEASE');
- const recovered=CentralOrchestrator.restore(authority,{}),channel={mode:'tui',sessionManager:{getSessionId:()=> 'owner'},ui:{async confirm(){return true;}}};
+ const recovered=CentralOrchestrator.restore(authority,{}),channel={mode:'tui',sessionManager:{getSessionId:()=> successor},ui:{async confirm(){return true;}}};
  const request=recovered.representPendingGate(channel);assert.equal(request.snapshot.gateId,before.state.pendingGateId);
  const receipt=await presentHumanGate(channel,request);assert.ok(receipt);recovered.acceptHumanDecision(request.snapshot,receipt);
  const after=DurableStore.load(f.storeRoot);assert.equal(after.state.state,'READY');assert.equal(after.state.taskId,before.state.taskId);
  assert.deepEqual(after.state.runs,before.state.runs);assert.deepEqual(after.state.counters,before.state.counters);
- assert.deepEqual(after.state.results,before.state.results);assert.equal(after.state.ownerSessionId,'owner');
+ assert.deepEqual(after.state.results,before.state.results);assert.equal(after.state.ownerSessionId,successor);
+ const takeover=after.events.find(e=>e.recordType==='RECONCILED'&&e.evidenceRefs.some(id=>id.startsWith('local-release-consumed-')));
+ assert.ok(takeover,'the owner change is recorded with the consumed release as evidence');
  assert.equal(after.events.filter(e=>e.recordType==='SPAWN_INTENT').length,before.events.filter(e=>e.recordType==='SPAWN_INTENT').length);
  recovered.dispose();
 });

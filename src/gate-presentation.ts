@@ -49,12 +49,13 @@ function localPresentation(p:GatePresentation,prior:GatePresentation|undefined,g
   if(consumed.schemaVersion!==1||consumed.kind!=='LOCAL_RELEASE_CONSUMED'||release.schemaVersion!==1||release.kind!=='LOCAL_ORDERLY_RELEASE'
     ||p.recoveryAuthorityRef?.mediaType!=='application/json'||p.recoveryAuthorityRef.id!==`local-release-consumed-${oldWorkspace.token}`
     ||consumed.release.id!==`local-release-${oldWorkspace.token}`||release.taskId!==gate.taskId||consumed.sessionId!==p.hostSessionId
-    ||release.ownerSessionId!==p.hostSessionId||!old||old.ownerSessionId!==p.hostSessionId||old.repoRoot!==release.repoRoot
+    ||typeof release.ownerSessionId!=='string'||!old||old.ownerSessionId!==release.ownerSessionId||old.repoRoot!==release.repoRoot
     ||release.specHash!==gate.specHash||old.specHash!==release.specHash||hashCanonical(old)!==release.stateDigest
     ||consumed.stateDigest!==release.stateDigest||consumed.eventHash!==release.eventHash
     ||!events.some(e=>e.revision===release.revision&&e.eventHash===release.eventHash)||old.runs.some(r=>!runQuiescent(r)))fail();
   for(const [a,b] of [[task,oldTask],[workspace,oldWorkspace]]){
-    if(a.kind!==b.kind||a.ownerSessionId!==p.hostSessionId||b.ownerSessionId!==p.hostSessionId||a.workspaceHash!==b.workspaceHash
+    // a: successor lock (this host); b: released lock of the previous owner.
+    if(a.kind!==b.kind||a.ownerSessionId!==p.hostSessionId||b.ownerSessionId!==release.ownerSessionId||a.workspaceHash!==b.workspaceHash
       ||!validateScalar('ID',a.token).ok||!validateScalar('ID',b.token).ok||[oldTask.token,oldWorkspace.token].includes(a.token)
       ||!equal({schemaVersion:1,...a.processIncarnation},p.hostProcessIncarnation))fail();
     incarnation({schemaVersion:1,...a.processIncarnation});
@@ -64,7 +65,7 @@ function localPresentation(p:GatePresentation,prior:GatePresentation|undefined,g
     ||task.runtimeGeneration!==workspace.runtimeGeneration||!equal(oldTask.processIncarnation,oldWorkspace.processIncarnation)
     ||prior&&!equal(prior.hostProcessIncarnation,{schemaVersion:1,...oldWorkspace.processIncarnation})
     ||authEvent?.kind!=='RECORD'||authEvent.recordType!=='RECONCILED'||!authEvent.evidenceRefs.includes(p.recoveryAuthorityRef!.id)
-    ||!auth||!equal(auth,{...old,revision:auth.revision,lastEventId:auth.lastEventId,updatedAt:auth.updatedAt})
+    ||!auth||!equal(auth,{...old,ownerSessionId:p.hostSessionId,revision:auth.revision,lastEventId:auth.lastEventId,updatedAt:auth.updatedAt})
     ||p.workflowRevision<=auth.revision||!equal(state,{...auth,revision:state.revision,lastEventId:state.lastEventId,updatedAt:state.updatedAt}))fail();
 }
 /** Data verification, not minting runtime authority. Every authoritative presentation must be committed. */

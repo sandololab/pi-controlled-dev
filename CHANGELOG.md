@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Add working modes. In the default **free** mode Pi keeps its normal tools and chat; mutating tools pause only while a controlled operation runs or one of its agents is not proven stopped, and direct changes are recorded as unverified. **guided** routes natural-language requests in an opened project to the package dialogs. **strict** keeps the previous read-only parent for the whole session; it is the default outside the terminal UI, the Paperclip adapter forces it, and it cannot be relaxed once set. See `/controlled-dev mode` and `PI_CONTROLLED_DEV_MODE`.
+- Add `/controlled-dev continue`, which works out the next operation for saved work (decision, resume, run, recover, reconcile, repair or storage import) and runs it with its existing checks and confirmations. Recovering and resuming an interrupted task are confirmed together.
+- After an orderly `/quit`, any Pi session started from the same folder can continue the task: the release is consumed once and the change of owner is recorded in the task history. An unsaved Pi session no longer prevents the orderly release. When a task pauses, the package says how to come back to it.
 - Let the parent model use Pi's builtin `grep`, `find` and `ls` besides `read`. Each must carry Pi's canonical builtin metadata; namesakes from extensions or the SDK stay blocked, and mutating tools remain unavailable.
 - Give a reworking Developer the full failure evidence the host observed: every runtime event with its data and metrics, the redacted check output, and whether the failure is the same as or different from the previous failed attempt of that check. The approval dialog keeps its short summary.
 - Add a stable failure signature that identifies how a check failed, independent of the run that observed it.

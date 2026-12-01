@@ -4,6 +4,8 @@ This optional host adapter connects a **live native Pi session** to Paperclip is
 
 ## Trust boundary
 
+Registering the external human channel puts the native session in **strict** mode for the rest of its life: the conversation model can only use Pi's builtin `read`, `grep`, `find` and `ls`, and no command can relax it. The worker binds the session in RPC mode, which also starts strict.
+
 The native extension still owns task state, freshness, validation, independent review, locks and one-use confirmations. An external host registers a process-local, session-bound capability through `createExternalHumanContext` (or the trusted host event in the loaded extension module graph). Merely supplying `mode: external-human`, a JSON receipt, a model tool or an RPC boolean does not register a channel. Terminal-only input handling and the existing human-probe diagnostics remain terminal-only.
 
 The Paperclip daemon is outside the model's filesystem sandbox. The worker is inside it. The administrator must supply the confined `workerArgv`, pin package/SDK paths and the Paperclip API origin, keep the private job directory inaccessible to model tools, and acquire the installation's global production lock before launching the daemon. No installer or permission changes are performed by these files. This is trusted host code; it cannot protect against an administrator, compromised host runtime or arbitrary extension code with access to its process memory.

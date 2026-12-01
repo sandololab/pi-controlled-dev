@@ -29,6 +29,7 @@ const domainModules = ['src/external-human-channel.ts','src/workflow-result-stor
 const entry = 'extensions/controlled-dev.ts';
 const releaseModules = [
   'src/local-continuation.ts', 'src/source-file-index.ts', 'src/regression-recipe.cjs', 'src/regression-validation.ts',
+  'src/continue-plan.ts',
 ];
 const agents = ['scout', 'developer', 'reviewer', 'oracle'].map((name) => `agents/${name}.md`);
 const skills = ['repository-analysis','validation-planning','controlled-review','task-planning','recovery-explanation','runtime-observability','scenario-management','evidence-management','software-design-quality','project-memory','project-planning','greenfield-bootstrap'].map(name=>`skills/${name}/SKILL.md`);
@@ -61,7 +62,7 @@ const bilingualDocs = [
   "docs/it/VALIDATION.md"
 ];
 const paperclipAssets = ['README.md','client.mjs','controller.mjs','conversation.mjs','daemon.mjs','protocol.mjs','worker.mjs'].map(name=>'integrations/paperclip/'+name);
-const expected = [...paperclipAssets,'test/external-human-paperclip.test.mjs','test/paperclip-daemon.test.mjs','test/paperclip-conversation.test.mjs','test/paperclip-worker.test.mjs','docs/CANDIDATE-STORAGE.md','docs/it/CANDIDATE-STORAGE.md','test/candidate-storage.test.mjs','docs/RELIABILITY-PLAN.md','docs/it/RELIABILITY-PLAN.md','docs/ROADMAP.md','docs/it/ROADMAP.md','benchmark/README.md','benchmark/tasks.csv','benchmark/results.csv','benchmark/summarize.mjs','test/benchmark-summary.test.mjs','test/host-command.test.mjs','test/host-command-recovery.test.mjs','test/workflow-checkpoint.test.mjs','test/candidate-read-reuse.test.mjs','test/review-preparation.test.mjs',
+const expected = [...paperclipAssets,'test/external-human-paperclip.test.mjs','test/paperclip-daemon.test.mjs','test/paperclip-conversation.test.mjs','test/paperclip-worker.test.mjs','docs/CANDIDATE-STORAGE.md','docs/it/CANDIDATE-STORAGE.md','test/candidate-storage.test.mjs','docs/RELIABILITY-PLAN.md','docs/it/RELIABILITY-PLAN.md','docs/ROADMAP.md','docs/it/ROADMAP.md','benchmark/README.md','benchmark/tasks.csv','benchmark/results.csv','benchmark/summarize.mjs','test/benchmark-summary.test.mjs','test/continue-plan.test.mjs','test/parent-mode.test.mjs','test/host-command.test.mjs','test/host-command-recovery.test.mjs','test/workflow-checkpoint.test.mjs','test/candidate-read-reuse.test.mjs','test/review-preparation.test.mjs',
   ...bilingualDocs, 'test/language.test.mjs', ...releaseModules,
   '.github/workflows/ci.yml', 'CHANGELOG.md', 'docs/integrations/paperclip.md', 'test/local-continuation.test.mjs',
   'test/proposal-waiting-ux.test.mjs','test/project-opening-preview.test.mjs','test/developer-baseline.test.mjs',
@@ -185,6 +186,9 @@ test('P2-TEST-003 — bounded imports and extension lifecycle registration', asy
 });
 
 test('P14F registration checkpoint — native context boundary, selectors and no invocation authority', async t => {
+  // Parent isolation is asserted in strict mode; free mode is covered by test/parent-mode.test.mjs.
+  const previousMode=process.env.PI_CONTROLLED_DEV_MODE;process.env.PI_CONTROLLED_DEV_MODE='strict';
+  t.after(()=>{if(previousMode===undefined)delete process.env.PI_CONTROLLED_DEV_MODE;else process.env.PI_CONTROLLED_DEV_MODE=previousMode});
   const {default:extension}=await import('../extensions/controlled-dev.ts');
   const commands=new Map(),handlers=new Map();let tools=['read','write','bash'],calls=0;
   extension({registerCommand(name,command){commands.set(name,command)},events:{on(){return()=>{}},emit(){}},

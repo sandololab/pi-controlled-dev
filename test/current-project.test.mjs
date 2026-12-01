@@ -95,6 +95,9 @@ test('current-folder cancellation saves the goal without initializing Git or dis
  const e=entry(t,f,ctx);await e.run('');assert.equal(e.notices.filter(n=>n.type==='error').length,0,JSON.stringify(e.notices));assert.equal(existsSync(join(f.repo,'.git')),false);assert.deepEqual(readdirSync(f.repo),[]);assert.equal(e.bus.requests.filter(r=>r.method==='spawn').length,0);assert.equal(ProjectPlanningRepository.open(f.data,f.repo,inspect).goals().length,1);
 });
 test('interactive natural requests use the project dialog while extension notifications and commands remain separate',async t=>{
+  // Asserts guided behaviour; free mode is covered by test/parent-mode.test.mjs.
+  const previousMode=process.env.PI_CONTROLLED_DEV_MODE;process.env.PI_CONTROLLED_DEV_MODE='guided';
+  t.after(()=>{if(previousMode===undefined)delete process.env.PI_CONTROLLED_DEV_MODE;else process.env.PI_CONTROLLED_DEV_MODE=previousMode});
  const f=setup(t),ctx={...channel(),cwd:f.repo,isIdle:()=>true};let edits=0;ctx.ui.editor=async()=>{edits++;return 'Aggiungere esportazione CSV'};
  const actions=["Approve the plan","Supervised mode","Back"];ctx.ui.select=async(_title,choices)=>{const action=actions.shift();assert.ok(choices.includes(action));return action};
  const e=entry(t,f,ctx),input=e.hooks.get('input')[0];assert.deepEqual(await input({text:'Una domanda',source:'interactive'},ctx),{action:'continue'});

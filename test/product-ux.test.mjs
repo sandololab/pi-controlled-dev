@@ -43,6 +43,9 @@ test('an active operation permits read-only project consultation and status, whi
  close(undefined);await main;
 });
 test('P17 public first run is readable; missing service denies run without weakening parent isolation',async t=>{
+  // Isolation is asserted in strict mode; free mode leaves Pi's tools alone outside operations.
+  const previousMode=process.env.PI_CONTROLLED_DEV_MODE;process.env.PI_CONTROLLED_DEV_MODE='strict';
+  t.after(()=>{if(previousMode===undefined)delete process.env.PI_CONTROLLED_DEV_MODE;else process.env.PI_CONTROLLED_DEV_MODE=previousMode});
   const f=setup(t),c=command(f.ctx);await c.run('status');assert.match(f.notifications[0],/No Controlled Dev task in progress/);assert.match(f.notifications[0],/controlled-dev new/);
   assert.doesNotMatch(f.notifications[0],/specHash|DATA-001/);assert.deepEqual(c.active(),['read']);
   await c.run('run');assert.match(f.notifications.at(-1),/pi-subagents/);

@@ -750,7 +750,7 @@ Se un agente dice che la modifica «non è stata applicata al workspace host», 
 
 # Sicurezza e limiti
 
-La conversazione principale rimane in sola lettura mentre l'estensione è caricata: può usare soltanto gli strumenti integrati di Pi `read`, `grep`, `find` e `ls`. Un omonimo registrato da un'estensione o dall'SDK viene bloccato. Il package non riabilita gli strumenti di scrittura dopo un completamento o una notifica ritardata. Usa un profilo o una sessione separata per il normale coding Pi.
+Nella modalità predefinita **libera** (`free`) il modello della conversazione conserva i normali strumenti di Pi: quelli che modificano file o eseguono comandi si sospendono solo mentre è in corso un'operazione controllata o finché un suo agente non risulta fermo, e le modifiche dirette vengono registrate come non verificate. La modalità **guidata** (`guided`) invia inoltre le richieste in linguaggio naturale di un progetto aperto ai dialoghi del package. La modalità **rigida** (`strict`) limita il modello agli strumenti integrati di Pi `read`, `grep`, `find` e `ls` per tutta la sessione: è la predefinita fuori dall'interfaccia terminale, l'adattatore Paperclip la impone e non si può allentare una volta attiva. Un omonimo registrato da un'estensione o dall'SDK viene sempre bloccato. Usa `/controlled-dev mode` per vedere o cambiare la modalità e `PI_CONTROLLED_DEV_MODE` per scegliere quella iniziale.
 
 Questo è un controllo degli strumenti dentro un processo Pi fidato, non una sandbox del sistema operativo. Un'estensione host malevola o un programma di verifica distruttivo non diventano sicuri grazie a questo workflow. Scegli con attenzione le estensioni e i comandi.
 
@@ -790,7 +790,9 @@ Conserva profilo e candidate dei progetti precedenti finché ti servono. Per i p
 
 # Domande frequenti
 
-**Perché il normale modello Pi non può scrivere?** Perché l'estensione protegge il parent per l'intera sessione. Apri una normale sessione senza questo package o usa il profilo abituale in un terminale separato.
+**Perché il normale modello Pi non può scrivere?** Nella modalità libera può farlo, tranne mentre è in corso un'operazione controllata. Se non può scrivere affatto, la sessione è in modalità rigida: controlla con `/controlled-dev mode`. Una sessione rigida resta tale fino alla chiusura.
+
+**Come riprendo un lavoro interrotto?** Usa `/controlled-dev continue`: il package capisce se serve una decisione, una ripresa, il recupero dopo la chiusura di Pi, la verifica di un agente interrotto o la riparazione di un salvataggio, ed esegue i passaggi necessari chiedendo le conferme previste. Se hai chiuso Pi normalmente, puoi riprendere da qualunque nuova sessione avviata nella stessa cartella: il cambio di sessione viene registrato nella cronologia del task. Dopo un crash, il package verifica prima che il vecchio processo di Pi sia terminato.
 
 **Devo conoscere JSON, hash o identificativi?** No. Il percorso `new` costruisce i dati interni. I dettagli tecnici servono solo per diagnosi avanzate.
 

@@ -207,7 +207,7 @@ Development needs a clean Git baseline with at least one commit. The package mus
 
 ## Use a dedicated Pi profile
 
-While this extension is loaded, the parent conversation model can only use Pi's builtin read-only tools (`read`, `grep`, `find`, `ls`) for the entire session, including after completion. In a dedicated terminal:
+In the default **free** mode the conversation model keeps Pi's normal tools; mutating tools pause only while a controlled operation runs or one of its agents is not proven stopped, and direct changes are recorded as unverified. **guided** also routes natural-language requests in an opened project to the package dialogs. **strict** limits the conversation model to Pi's builtin read-only tools (`read`, `grep`, `find`, `ls`) for the whole session; it is the default outside the terminal UI, it is forced by the Paperclip adapter and it cannot be relaxed once set. Use `/controlled-dev mode` to view or change the mode and `PI_CONTROLLED_DEV_MODE` to choose the starting mode. In a dedicated terminal:
 
 ```sh
 export PI_CODING_AGENT_DIR="$HOME/.pi-controlled-dev"
@@ -452,7 +452,7 @@ A statement that changes were not applied to the host workspace can be expected:
 
 # Safety and limitations
 
-Parent model tools remain limited to Pi's builtin `read`, `grep`, `find` and `ls` for the loaded extension's whole session, including completion and late notifications. Only Pi's own builtins with canonical metadata are exposed; a namesake from an extension or SDK is blocked. Use a separate normal Pi session/profile for unrestricted coding.
+In strict mode, and in every mode while a controlled operation runs or one of its agents is not proven stopped, parent model tools are limited to Pi's builtin `read`, `grep`, `find` and `ls`, including late agent notifications. Only Pi's own builtins with canonical metadata are exposed; a namesake from an extension or SDK is blocked. In free and guided modes, changes the conversation model makes outside controlled operations are recorded and never presented as verified; task checks detect them if they touch a task's project or candidate.
 
 This is tool control inside a trusted Pi process, not an operating-system sandbox. A malicious host extension or destructive validation program is not made safe by the workflow. Avoid passwords/tokens/keys in tasks; artifact inspection is not universal secret recognition. Process-crash probes cannot guarantee every filesystem, hardware cache or power-loss behavior. Missing authority or evidence causes a stop rather than invented success.
 

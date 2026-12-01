@@ -58,6 +58,7 @@ export function humanGateDisplay(request:HumanGateRequest,choice:HumanDecisionCh
       section("Forbidden files/paths",(d.deniedPaths??[]).map(text));
       section("Planned checks",validationDescriptions(d.validationCommands??[],d.acceptanceCriteria??[],d.requirements??[]));
       if(d.validationFailure)section("Why a correction is needed",[text(d.validationFailure)]);
+      if(d.investigation)section("What the investigation found",[text(d.investigation),"Observed on disposable copies of the candidate. Nothing in the project or the candidate was changed."]);
       if(d.scoutClarifications?.length)section("Confirmed clarifications",(d.scoutClarifications??[]).map((a:any)=>`Question ${a.ambiguityIndex+1}: ${text(a.ambiguityText)}\nAnswer: ${text(a.answer)}`));
       section("Known risks",riskLines);
       if(d.scopeBaselineRecovery)section("Why confirmation is needed again",[

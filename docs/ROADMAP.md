@@ -89,21 +89,31 @@ restart one command resumes the work.
 
 ### Phase 2 — Debug lab
 
-- **Observation steps.** The Developer adds marked traces and asks the host to
-  run an already approved command; it receives events and output and decides to
-  observe again or fix. Observations have their own budget and do not consume
-  rework attempts. No shell is ever granted.
-- **Traces as a separate layer** over the candidate, excluded by the host from
-  the final change; the marker check stays as a second line of defence.
-- **Same context** between hypothesis, observation and fix (`fork` context).
-- **Debug-sized limits** with event aggregation (counts, first/last value, samples).
-- **Repetition and progress.** Route validation failures by `failureSignature`;
-  wire escalation and the Oracle into production; a changed failure counts as
-  progress within an overall cap.
-- **Dossier** when the budget ends: hypotheses, changes, results and events;
-  options to extend the budget, start a new task from the dossier or continue
-  by hand. Proposes lessons for Project Memory.
-- **`/dev diagnose`**: diagnosis on a disposable copy, without changing code.
+- [x] **Observation rounds**, with a design change: a read-only **Observer**
+      (not the Developer) proposes traces as anchored insertions; the host runs
+      the same approved command on a disposable copy and reports back, up to
+      three rounds, before the correction is authorized. Investigations use no
+      rework attempt and are recorded as evidence. No shell is ever granted.
+      The Developer cannot call the host mid-run (pi-subagents' supervisor
+      channel is reserved to the parent model), so observing before fixing is
+      the robust form.
+- [x] **Traces as a separate layer**, by construction: they only ever exist in
+      disposable copies. The marker check stays for traces a Developer adds.
+- [~] **Same context**: each Observer round receives all previous observations,
+      and the Developer receives the investigation; a true `fork` of the same
+      child is not available.
+- [x] **Debug-sized limits** with event aggregation (per kind: count, first and
+      last values; 400 event lines, 40 kinds).
+- [ ] **Repetition and progress routing.** Not done: validation failures are
+      still routed per run, so the retry engine never escalates them, and no
+      production path consults the Oracle. Opening an escalation from TESTING
+      needs state-machine work; with the debug lab the Oracle's role may be
+      better served by a final Observer round. Decide before implementing.
+- [~] **Dossier** when no correction attempt remains: per attempt, failure
+      signature, first observations and investigation diagnosis, plus the last
+      Developer summary. Lesson proposals for Project Memory are still to do.
+- [x] **`/controlled-dev diagnose`**: the same lab on disposable copies of the
+      project, without a task, for a command the person confirms.
 
 **Exit:** on the benchmark's `bug-hard` tasks, at least two observe-and-fix
 rounds fit the default budget, with no trace residue.

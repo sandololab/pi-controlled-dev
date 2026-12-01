@@ -19,6 +19,8 @@ import { createTrustedConfirmationRequest, consumeTrustedConfirmation, readTrust
 import type { ScoutAnswerImpact, ScoutClarificationContext } from './scout-clarifications.js';
 import type { TrustedConfirmationRequest, TrustedConfirmationReceipt } from './trusted-confirmation.js';
 import { runQuiescent, runProofRef, verifyReviewerNoDispatchProof } from './run-quiescence.js';
+import { regressionCommand } from './regression-validation.js';
+import type { DebugInvestigation } from './debug-lab.js';
 import type { ReviewerNoDispatchProof } from './run-quiescence.js';
 import type { DevelopmentProfile } from './development-profile.js';
 import { consumePolicyCapability, assertPolicyCapabilityCurrent, POLICY_AUTHORIZATION_MEDIA } from './policy-authorization.js';
@@ -38,7 +40,7 @@ import { mkdtempSync, readdirSync, lstatSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { canonicalize, hashBytes, hashCanonical, hashContract, validateContract, validateStructure, validateScalar } from './contracts.js';
-import type { ArtifactRef, AssignmentEnvelope, Candidate, CandidateManifest, ContextRecord, DecisionRecord, DeveloperResult, FailureRecord,
+import type { ArtifactRef, AssignmentEnvelope, Candidate, CandidateManifest, CommandSpec, ContextRecord, DecisionRecord, DeveloperResult, FailureRecord,
   HumanDecisionEvidence, HumanGate, OracleResult, ReviewResult, Risk, Role, RunRecord, ScoutResult, TaskSpec, TransitionEvent, ValidationContext,
   ValidationResult, WorkflowState } from './contracts.js';
 import { COMPLETION_CONDITIONS, evaluateTransition } from './state-machine.js';
@@ -750,6 +752,7 @@ export class CentralOrchestrator {
         ...((this.#latestResult('Reviewer') as ReviewResult|undefined)?.residualRisks??[])],knownBlockers:[],scoutClarifications:this.scoutClarifications().answers,
       ...(this.#state.candidate?{candidate:this.#state.candidate,findings:(this.#latestResult('Reviewer') as ReviewResult|undefined)?.findings??[]}:{}),
       ...(this.#latestRuntimeDiagnosis()?{validationFailure:this.#latestRuntimeDiagnosis()}:{}),
+      ...(this.#investigationSummary()?{investigation:this.#investigationSummary()}:{}),
       ...(this.#developerRetryRef()?{developerRecovery:this.#developerRecoveryData()}:{}),
       ...(this.#scopeBaselineRecoveryRef()?{scopeBaselineRecovery:this.#scopeBaselineRecoveryData()}:{}),
       ...(this.#boundedDeveloperRecoveryRef()?{boundedDeveloperRecovery:this.#boundedDeveloperRecoveryData(),baselineExecution:{executor:'HOST',timing:'BEFORE_AND_AFTER_DEVELOPMENT',agentUses:'VERIFIED_HOST_RESULTS'}}:{}),
@@ -1453,7 +1456,80 @@ export class CentralOrchestrator {
   /** Bounded failure evidence for a reworking Developer: the full event sequence,
    * the redacted check output and whether the failure changed since the previous
    * failed run of the same check. The human gate keeps the short summary above. */
-  #latestDeveloperFailureEvidence():string|undefined{
+  /** Failed validations, oldest first, and the one for the current candidate. */
+  #failedValidations():{failed:ValidationResult[];current?:ValidationResult}{
+    const candidate=this.#state.candidate,failed=this.#state.validations.map(id=>this.#records.get(id))
+      .map(record=>record?.kind==='ValidationResult'&&record.value.status!=='PASSED'?record.value:undefined)
+      .filter((value):value is ValidationResult=>value!==undefined);
+    const current=failed.findLast(value=>value.candidateGeneration===candidate?.generation&&value.candidateDigest===candidate?.digest);
+    return {failed,...(current?{current}:{})};
+  }
+  /** The recorded debug investigation for a failed validation of the current candidate. */
+  #debugInvestigation(validation:ValidationResult|undefined):DebugInvestigation|undefined{
+    if(!validation||!this.#store)return undefined;
+    const record=this.#records.get(`debug-investigation-${validation.id.slice('validation-'.length)}`);
+    if(record?.kind!=='ArtifactRef')return undefined;
+    const doc=JSON.parse(Buffer.from(this.#store.read(record.value)).toString('utf8')) as {kind?:string;validationId?:string;candidateGeneration?:number;candidateDigest?:string;investigation?:DebugInvestigation};
+    if(doc.kind!=='DEBUG_INVESTIGATION'||doc.validationId!==validation.id||doc.candidateGeneration!==validation.candidateGeneration
+      ||doc.candidateDigest!==validation.candidateDigest||!doc.investigation)throw new OrchestratorError('RESULT_ATTRIBUTION_MISMATCH');
+    return doc.investigation;
+  }
+  /** What a debug investigation may observe now: a failed, non-regression check of the
+   * current candidate, in REWORK, with no investigation recorded yet. Read-only. */
+  debugTarget():{readonly validationId:string;readonly command:CommandSpec;readonly candidateRoot:string;readonly failureEvidence:string;readonly objective:string;readonly allowedPaths:readonly string[]}|undefined{
+    if(!this.#store||this.#state.state!=='REWORK'||!this.#state.candidate||this.#state.runs.some(run=>!runQuiescent(run)))return undefined;
+    const {current}=this.#failedValidations();
+    if(!current||this.#debugInvestigation(current))return undefined;
+    const command=this.spec.validationCommands.find(value=>value.id===current.commandId);
+    const failureEvidence=this.#latestDeveloperFailureEvidence(false);
+    if(!command||regressionCommand(command)||!failureEvidence)return undefined;
+    return Object.freeze({validationId:current.id,command,candidateRoot:this.#state.candidate.root,failureEvidence,objective:this.spec.objective,allowedPaths:this.spec.scope.allowedPaths});
+  }
+  /** Persist an investigation made on a disposable copy. No state change: the candidate,
+   * counters and authority are untouched; the record only adds evidence. */
+  recordDebugInvestigation(expectedRevision:number,validationId:string,investigation:DebugInvestigation):void{
+    this.#cas(expectedRevision);this.#requireQuiescent();
+    const target=this.debugTarget();
+    if(!this.#store||!target||target.validationId!==validationId||investigation.commandId!==target.command.id)throw new OrchestratorError('ORCHESTRATOR_STATE_INVALID');
+    this.#verifyCandidateCurrent();
+    const candidate=this.#state.candidate!,id=`debug-investigation-${validationId.slice('validation-'.length)}`;
+    const ref=this.#store.put(id,canonicalize({schemaVersion:1,kind:'DEBUG_INVESTIGATION',validationId,candidateGeneration:candidate.generation,
+      candidateDigest:candidate.digest,investigation}),'application/vnd.pi-controlled-dev.debug-investigation+json');
+    this.#addRecord(ref.id,'ArtifactRef',ref);
+    this.#record('RECONCILED',expectedRevision,'Debug investigation recorded from a disposable copy; candidate and project unchanged',state=>state,[ref.id]);
+  }
+  /** Everything learned from this task's failed checks, for the person when no correction attempt remains. */
+  debugDossier():string{
+    const lines:string[]=[];
+    for(const validation of this.#failedValidations().failed){
+      let runtime:ReturnType<CentralOrchestrator['runtimeForDossier']>,investigation:DebugInvestigation|undefined;
+      try{runtime=this.runtimeForDossier(validation)}catch{runtime=undefined}
+      try{investigation=this.#debugInvestigation(validation)}catch{investigation=undefined}
+      lines.push(`• Candidate version ${validation.candidateGeneration}: check ${validation.commandId} ${validation.status.toLowerCase()}${runtime?`, failure signature ${runtime.signature}`:''}.`);
+      for(const observed of runtime?.observed??[])lines.push(`  Observed: ${observed}`);
+      if(investigation)lines.push(investigation.diagnosis?`  Investigation diagnosis: ${investigation.diagnosis}`
+        :`  Investigation without diagnosis after ${investigation.rounds.length} observations; last hypothesis: ${investigation.rounds.at(-1)?.hypothesis??'none'}`);
+    }
+    const developer=this.#latestResult('Developer') as DeveloperResult|undefined;
+    if(developer)lines.push(`• Last Developer summary: ${developer.summary}`);
+    const text=lines.length?lines.join('\n'):"No failed check was recorded.";
+    return text.length<=6000?text:`${text.slice(0,5990)}…`;
+  }
+  /** Signature and first observations of one failed validation (dossier only). */
+  private runtimeForDossier(validation:ValidationResult):{signature:string;observed:readonly string[]}|undefined{
+    const runtime=this.#runtimeForValidation(validation);
+    return runtime?{signature:failureSignature(runtime.evidence,runtime.events),observed:runtime.evidence.diagnosis.observed.slice(0,3)}:undefined;
+  }
+  /** Short investigation outcome for the person approving the correction. */
+  #investigationSummary():string|undefined{
+    const investigation=this.#debugInvestigation(this.#failedValidations().current);
+    if(!investigation)return undefined;
+    const rounds=investigation.rounds.length,plural=rounds===1?'':'s';
+    const summary=investigation.diagnosis?`Diagnosis after ${rounds} observation${plural}: ${investigation.diagnosis}`
+      :`No diagnosis after ${rounds} observation${plural}. Last hypothesis: ${investigation.rounds.at(-1)?.hypothesis??'none'}`;
+    return summary.length<=3000?summary:`${summary.slice(0,2990)}…`;
+  }
+  #latestDeveloperFailureEvidence(includeInvestigation=true):string|undefined{
     if(!this.#store)return undefined;
     const candidate=this.#state.candidate,failed=this.#state.validations.map(id=>this.#records.get(id))
       .map(record=>record?.kind==='ValidationResult'&&record.value.status!=='PASSED'?record.value:undefined)
@@ -1471,8 +1547,10 @@ export class CentralOrchestrator {
         if(typeof parsed.stdout==='string'&&typeof parsed.stderr==='string')log={stdout:parsed.stdout,stderr:parsed.stderr};
       }catch{/* An unreadable log is reported as unavailable, never guessed. */}
     }
-    return developerFailureEvidence({evidence:runtime.evidence,events:runtime.events,...(log?{log}:{}),
+    const evidence=developerFailureEvidence({evidence:runtime.evidence,events:runtime.events,...(log?{log}:{}),
       ...(before?{previousSignature:failureSignature(before.evidence,before.events)}:{})});
+    const investigation=includeInvestigation?this.#debugInvestigation(current):undefined;
+    return investigation?`${evidence}\n\n<investigation>\n${investigation.text}\n</investigation>`:evidence;
   }
   buildReviewPacket(assignment:AssignmentEnvelope,host:ReviewHostPacket):ReviewPacket{
     if(!this.#capture||canonicalize(this.#state.candidate)!==canonicalize(this.#capture.candidate)

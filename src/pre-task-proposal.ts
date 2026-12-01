@@ -256,9 +256,10 @@ export interface ProposalCancellation {readonly aborted:boolean;addEventListener
 /** Session-local, serial, explicit dispatch; no task, lock or candidate is created. Optional memory context and receipts reuse the project store. Provider run logs remain provider-owned. */
 const completedProposals=new WeakSet<object>();
 export function isHostPreTaskProposal(value:object):boolean{return completedProposals.has(value)}
-type PendingProposal={rpc:RpcAdapter;registration:ReturnType<typeof registerRuntimeAgent>;runId:string;requestId:string;repoRoot:string;inventoryHash:string};
+export type PendingProposal={rpc:RpcAdapter;registration:ReturnType<typeof registerRuntimeAgent>;runId:string;requestId:string;repoRoot:string;inventoryHash:string;agentName?:string};
 /** A late physical exit is useful only for the original bound run. No output is salvaged. */
-async function proposalTerminated(pending:PendingProposal,ownerSessionId:string,status?:Awaited<ReturnType<RpcAdapter['status']>>):Promise<boolean>{
+/** Exported for other read-only host agents (for example the debug Observer); agentName defaults to the pre-task Scout. */
+export async function proposalTerminated(pending:PendingProposal,ownerSessionId:string,status?:Awaited<ReturnType<RpcAdapter['status']>>):Promise<boolean>{
   const {rpc,runId,requestId,repoRoot}=pending,observed=status??await rpc.status(runId),runtime=rpc.runtimeEvidence(runId);
   if(!runtime.ok||!runtime.value.sessionFile||!rpc.integrity().ok)return false;
   const session=runtime.value.sessionFile;
@@ -270,13 +271,13 @@ async function proposalTerminated(pending:PendingProposal,ownerSessionId:string,
       runnerProcessInstanceId:raw.runnerProcessInstanceId,observedAt:raw.observedAt,resumeDisposition:raw.resumeDisposition,
       instances:Array.isArray(raw.instances)?raw.instances.map((i:any)=>({kind:i?.kind,processInstanceId:i?.processInstanceId,closeObservedAt:i?.closeObservedAt,exitCode:i?.exitCode,signal:i?.signal})):raw.instances}},
     {runId,role:'Scout',requestId,ownerSessionId,childSessionId:session}))return false;
-  verifyTranscript(session,repoRoot,PRE_TASK_SCOUT_NAME,['read','structured_output'],['read','structured_output']);
+  verifyTranscript(session,repoRoot,pending.agentName??PRE_TASK_SCOUT_NAME,['read','structured_output'],['read','structured_output']);
   verifyExtensions(runtime.value.launchResolvedExtensions!);
   return true;
 }
 /** Native result publication can precede the runner close event. Poll the same
  * targeted RPC briefly; elapsed time alone never confirms termination. */
-async function awaitProposalTermination(pending:PendingProposal,ownerSessionId:string,initial:Awaited<ReturnType<RpcAdapter['status']>>):Promise<{verified:boolean;runtimeCode?:string;statusState:string;processTerminalState:string}>{
+export async function awaitProposalTermination(pending:PendingProposal,ownerSessionId:string,initial:Awaited<ReturnType<RpcAdapter['status']>>):Promise<{verified:boolean;runtimeCode?:string;statusState:string;processTerminalState:string}>{
   const deadline=Date.now()+5000;let status=initial;
   while(true){
     const verified=await proposalTerminated(pending,ownerSessionId,status),runtime=pending.rpc.runtimeEvidence(pending.runId);

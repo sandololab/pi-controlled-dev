@@ -93,21 +93,35 @@ sessione; dopo un riavvio un solo comando riprende il lavoro.
 
 ### Fase 2 — Laboratorio di debug
 
-- **Osservazioni.** Il Developer aggiunge tracce marcate e chiede all'host di
-  eseguire un comando già approvato; riceve eventi e output e decide se
-  osservare ancora o correggere. Le osservazioni hanno un budget proprio e non
-  consumano correzioni. Nessuna shell viene concessa.
-- **Tracce in un livello separato** sopra la candidata, escluse dall'host dalla
-  modifica finale; il controllo del marcatore resta come seconda difesa.
-- **Stesso contesto** fra ipotesi, osservazione e correzione (contesto `fork`).
-- **Limiti adatti al debug** con aggregazione degli eventi (conteggi, primo e ultimo valore, campioni).
-- **Ripetizione e progresso.** Instradare i fallimenti delle verifiche con
-  `failureSignature`; collegare escalation e Oracle in produzione; un errore
-  diverso conta come progresso entro un tetto complessivo.
-- **Dossier** a budget esaurito: ipotesi, modifiche, risultati ed eventi; si può
-  estendere il budget, avviare un nuovo task dal dossier o continuare a mano.
-  Propone lezioni per la memoria di progetto.
-- **`/dev diagnose`**: diagnosi su una copia usa e getta, senza modificare il codice.
+- [x] **Giri di osservazione**, con un cambio di design: un **Observer** in sola
+      lettura (non il Developer) propone tracce come inserimenti ancorati;
+      l'host esegue lo stesso comando approvato su una copia usa e getta e
+      riporta i risultati, fino a tre giri, prima che la correzione venga
+      autorizzata. L'indagine non consuma tentativi di correzione ed è
+      registrata come prova. Nessuna shell viene concessa. Il Developer non può
+      interpellare l'host durante l'esecuzione (il canale supervisore di
+      pi-subagents è riservato al modello genitore), quindi osservare prima di
+      correggere è la forma robusta.
+- [x] **Tracce in un livello separato**, per costruzione: esistono solo nelle
+      copie usa e getta. Il controllo del marcatore resta per le tracce
+      aggiunte da un Developer.
+- [~] **Stesso contesto**: ogni giro dell'Observer riceve tutte le osservazioni
+      precedenti e il Developer riceve l'indagine; un vero `fork` dello stesso
+      processo figlio non è disponibile.
+- [x] **Limiti adatti al debug** con aggregazione degli eventi (per tipo:
+      conteggio, primo e ultimo valore; 400 righe di eventi, 40 tipi).
+- [ ] **Instradamento per ripetizione e progresso.** Non fatto: i fallimenti
+      delle verifiche sono ancora instradati per esecuzione, quindi il motore
+      dei tentativi non li porta mai in escalation, e nessun percorso di
+      produzione consulta l'Oracle. Aprire un'escalation da TESTING richiede
+      lavoro sulla macchina a stati; con il laboratorio il ruolo dell'Oracle
+      potrebbe essere svolto meglio da un giro finale dell'Observer. Da
+      decidere prima di implementare.
+- [~] **Dossier** quando non restano tentativi: per ogni tentativo impronta del
+      fallimento, prime osservazioni e diagnosi dell'indagine, più l'ultimo
+      riepilogo del Developer. Le proposte di lezioni per la memoria restano da fare.
+- [x] **`/controlled-dev diagnose`**: lo stesso laboratorio su copie usa e getta
+      del progetto, senza task, per un comando che la persona conferma.
 
 **Uscita:** nei task `bug-hard` del benchmark almeno due giri di osservazione e
 correzione rientrano nel budget predefinito, senza tracce residue.

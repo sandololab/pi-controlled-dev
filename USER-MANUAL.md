@@ -327,6 +327,8 @@ Checks shows outcomes, observations, cautious hypotheses and missing information
 
 Permitted rework requires fresh authorization in supervised mode. The reworking Developer receives the failure evidence the host observed: the complete runtime event sequence with values and metrics, the redacted check output, and whether the failure is the same as or different from the previous failed attempt of that check. The approval dialog keeps a short summary. Developer may add temporary traces/counters only in approved candidate files. Diagnostic-only traces must leave the final result; permanent logging changes require ordinary review. Extra files still require scope approval.
 
+Before the correction, the package can run a **debug investigation**: a read-only Observer proposes temporary traces, the host inserts them into disposable copies of the candidate, runs the same approved check and reports the observed values and output, for up to three rounds. The candidate and the project are never changed and no correction attempt is used. The correction dialog shows the outcome and the Developer receives it. `/controlled-dev diagnose` runs the same investigation on copies of the project without a task, for a command you confirm.
+
 After correction, the host reruns **the same check**, preserves before/after evidence and gives Reviewer outcomes/events/metrics plus the actual patch. Reviewer checks for bypassed validation. Existing rework limits apply; incomplete execution/evidence blocks completion. No JSONL, code or test command is required from the user to start diagnosis.
 
 # Where changes are made

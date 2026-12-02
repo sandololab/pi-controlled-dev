@@ -23,7 +23,13 @@ The system proposes; you correct and authorize. The TUI does not decide scope, v
 
 # How often must I intervene?
 
-Choose **Supervised mode** for normal individual confirmations, or explicitly choose **Controlled autonomy** and approve the exact plan and limits. Autonomy can develop, validate, rework within budgets, independently review and progressively integrate planned tasks, then verify the integrated baseline. Ordinary tests, permitted rework, positive review and integration covered by policy do not require repeated approval.
+In supervised mode, each task's **rigour level** sets how often you confirm. The host proposes the lowest level the risk allows; you can raise it, never lower it:
+
+- **Quick** (up to three files, no sensitive paths, at least one automated check): two confirmations, to create and start the task and to accept the result. Development, observations of failures and up to two corrections run without further questions.
+- **Standard**: a confirmation before the Developer writes, before each correction and to accept the result.
+- **Rigorous** (sensitive paths with a regression test): as Standard. A regression test must fail on the starting version and pass on the result, and Pi stays read-only while the task is open.
+
+Strict mode and Paperclip never offer Quick. Alternatively, explicitly choose **Controlled autonomy** and approve the exact plan and limits. Autonomy can develop, validate, rework within budgets, independently review and progressively integrate planned tasks, then verify the integrated baseline. Ordinary tests, permitted rework, positive review and integration covered by policy do not require repeated approval.
 
 It stops for plan/architecture changes, extra scope, Git conflicts, unexpected dependencies, unresolved risk, exhausted budgets, unexpected external edits or processes whose termination cannot be proven. The screen explains what is integrated, why execution stopped and what decision is needed.
 
@@ -264,7 +270,7 @@ Use `/controlled-dev new`. The wizard has five steps:
 2. **Scope:** inspect exact allowed files, including new ones. A planned directory is design intent; the concrete task lists individual files. Edit accepts up to 4,096 relative paths, one per line, within result capacity. No outside paths, `..`, `.git` or wildcards.
 3. **Criteria:** edit verifiable results, one per line.
 4. **Checks:** inspect proposed validation; request a Scout correction in natural language without writing programs/commands.
-5. **Summary:** review everything, edit a field or choose **Create the task**, followed by separate native confirmation.
+5. **Summary:** review everything, edit a field or choose **Create the task**. Then choose the rigour level (the proposed one comes first, with the reason) and read the native confirmation: it shows the level and the correction budget, and confirming creates and starts the task.
 
 **Next** and **Back** retain values. Editing prefills existing text; Esc in the editor retains the old value. Esc in navigation proposes cancellation, which can be declined. The session-local task draft is discarded on cancellation or Pi exit.
 
@@ -274,7 +280,7 @@ Esc during Scout requests stop, waits for termination verification and discards 
 
 Supported checks include exact contents, observed existing npm/pytest/Cargo/Maven/Gradle/Make tests, candidate tests and independent review. Fixed host recipes never interpret natural language as code. Diff checking is always included but alone proves no functional correctness. Repository tests execute candidate code: review the proposal before authorizing it.
 
-Only after confirmation does the host build, validate and persist configuration: in the Pi profile for older projects, or `.controlled-dev` after storage adoption. You need not write JavaScript, shell, argv or JSON. Creation does not replace implementation/completion gates; there is no public editor for frozen TaskSpec. A prepared, active or incomplete task prevents a second one in the same project.
+The level is recorded in the hashed task together with the matching confirmation rules; a Rigorous task without a regression check, or a Quick task without an automated check, is refused. Only after confirmation does the host build, validate and persist configuration: in the Pi profile for older projects, or `.controlled-dev` after storage adoption. You need not write JavaScript, shell, argv or JSON. Creation does not replace implementation/completion gates; there is no public editor for frozen TaskSpec. A prepared, active or incomplete task prevents a second one in the same project.
 
 ## Require a regression check
 
@@ -284,7 +290,7 @@ The [adapter protocol and limits](README.md#regression-checks-with-the-projects-
 
 # Start the task
 
-Use `/controlled-dev run`. The host locates the current project's task, verifies the environment, acquires exclusive control and dispatches Scout. Developer requires the guided authorization before writing a separate copy. Do not repeat `run` to recover an interrupted task; use recovery commands.
+Creating a task starts it. `/controlled-dev run` starts a prepared task that has not started yet, for example after installing pi-subagents. The host locates the current project's task, verifies the environment, acquires exclusive control and dispatches Scout. In Standard and Rigorous tasks, Developer requires the guided authorization before writing a separate copy; in Quick tasks the creation confirmation covers it. Do not repeat `run` to recover an interrupted task; use recovery commands.
 
 # The four roles
 
@@ -299,7 +305,7 @@ Use `/controlled-dev run`. The host locates the current project's task, verifies
 
 Confirmations appear in Pi's native panel, using wizard framing when supported. The default is **No**; select explicitly and confirm. Commands, model messages and “approved” files are not confirmation.
 
-Implementation approval covers objective, paths and checks. Scope-extension approval covers newly proposed paths; a proposal or rejection grants no extra access. Accepting Oracle advice permits the specified reconciliation, not automatic new development. Decisions after retry exhaustion preserve all counters/limits. Completion approval follows validation and independent review and still does not update the original repository.
+Implementation approval covers objective, paths and checks; in a Quick task the creation confirmation covers implementation and the corrections within its budget. Scope-extension approval covers newly proposed paths; a proposal or rejection grants no extra access. Accepting Oracle advice permits the specified reconciliation, not automatic new development. Decisions after retry exhaustion preserve all counters/limits. Completion approval follows validation and independent review and still does not update the original repository.
 
 No, Escape and dialog failure grant no approval. To revisit a valid pending request:
 
@@ -325,9 +331,9 @@ The host records process results and bounded structured runtime events emitted b
 
 Checks shows outcomes, observations, cautious hypotheses and missing information; Activity shows when evidence was collected; Technical details links logs/artifacts. Explanations cannot turn failures into passes.
 
-Permitted rework requires fresh authorization in supervised mode. The reworking Developer receives the failure evidence the host observed: the complete runtime event sequence with values and metrics, the redacted check output, and whether the failure is the same as or different from the previous failed attempt of that check. The approval dialog keeps a short summary. Developer may add temporary traces/counters only in approved candidate files. Diagnostic-only traces must leave the final result; permanent logging changes require ordinary review. Extra files still require scope approval.
+Permitted rework requires fresh authorization in Standard and Rigorous tasks; Quick tasks start it within the budget approved at creation. The reworking Developer receives the failure evidence the host observed: the complete runtime event sequence with values and metrics, the redacted check output, and whether the failure is the same as or different from the previous failed attempt of that check. The approval dialog keeps a short summary. Developer may add temporary traces/counters only in approved candidate files. Diagnostic-only traces must leave the final result; permanent logging changes require ordinary review. Extra files still require scope approval.
 
-Before the correction, the package can run a **debug investigation**: a read-only Observer proposes temporary traces, the host inserts them into disposable copies of the candidate, runs the same approved check and reports the observed values and output, for up to three rounds. The candidate and the project are never changed and no correction attempt is used. The correction dialog shows the outcome and the Developer receives it. `/controlled-dev diagnose` runs the same investigation on copies of the project without a task, for a command you confirm.
+Before the correction, the package can run a **debug investigation**: a read-only Observer proposes temporary traces, the host inserts them into disposable copies of the candidate, runs the same approved check and reports the observed values and output, for up to three rounds. The candidate and the project are never changed and no correction attempt is used, so the investigation runs without its own confirmation, within the observation budget shown at creation. The correction dialog shows the outcome and the Developer receives it. `/controlled-dev diagnose` runs the same investigation on copies of the project without a task, for a command you confirm.
 
 After correction, the host reruns **the same check**, preserves before/after evidence and gives Reviewer outcomes/events/metrics plus the actual patch. Reviewer checks for bypassed validation. Existing rework limits apply; incomplete execution/evidence blocks completion. No JSONL, code or test command is required from the user to start diagnosis.
 
@@ -340,6 +346,8 @@ Technical status exposes `candidate.root`. Candidate generation increases when a
 # What COMPLETED means
 
 COMPLETED requires a produced candidate, passing required checks, accepted independent review, and demonstrated authorizations: direct human confirmations or actions derived from an approved plan/policy. Integration is separate. This certifies the agreed task boundaries and checks, not absence of every bug. Choose criteria appropriate to the project's importance.
+
+At completion a **result card** summarizes what changed, how it was verified (regression proven, tests passed, exact content checked or review only), how many corrections were used, the residual risks and the next step. The verification line comes from the recorded checks of the final version: a formatting check alone counts as review only, and a missing pass is shown as unverified.
 
 # Integrate into the project
 

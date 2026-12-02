@@ -113,9 +113,21 @@ A planned task uses one compact proposal covering its objective, editable files,
 
 **Break down the work** or `/controlled-dev project refine` refines one unstarted task into at most three smaller increments while preserving the rest of the plan. Large remaining work stays marked for further refinement. A task already linked to execution, or with linked successors, requires an ordinary plan revision. Changing identities never resets used attempts or establishes completion.
 
+### Rigour levels
+
+Each task has a level, chosen when you create it. The host proposes the lowest level the risk allows, from the editable paths and the checks; you can raise it, never lower it.
+
+| Level | Proposed when | Your confirmations |
+| --- | --- | --- |
+| **Quick** | Up to three files, no sensitive paths, at least one automated check | Two: create and start, then accept the result. Development, observations of failures and corrections run within the budget shown at creation. |
+| **Standard** | More files, no automated check, or sensitive paths without a regression test | Before the Developer writes, before each correction, and to accept the result. |
+| **Rigorous** | Sensitive paths (dependencies, CI, deployment, migrations, security code) with a regression test | As Standard. A regression test must fail on the starting version and pass on the result, and Pi stays read-only while the task is open in the session. |
+
+The creation confirmation shows the level, why it was proposed and the budget: up to two corrections, each preceded by up to three observation rounds. The level is part of the hashed task and matches its confirmation rules, so it cannot change silently. Strict mode and Paperclip never offer Quick. Every level ends with your acceptance, and integration stays a separate step.
+
 Choose an execution mode:
 
-- **Supervised mode:** review confirmations at individual checkpoints.
+- **Supervised mode:** review confirmations at individual checkpoints, as set by each task's level.
 - **Controlled Autonomy:** approve the exact plan, allowed and protected paths, checks, budgets and permitted local integrations. The package proceeds sequentially within those limits and stops when another decision is needed.
 
 Autonomy pauses on material plan or architecture changes, additional scope, conflicts, unexpected dependencies, unresolved risks, exhausted budgets or uncertain process identity. It grants no remote Git operations. You can pause or revoke it.
@@ -149,7 +161,7 @@ The adapter runs from the project root and receives the test ID followed by the 
 
 After Developer hands off the frozen candidate, the host materializes a disposable baseline from the task's original Git commit and overlays only the approved test inputs with the same candidate bytes. A required task check passes only when the baseline reports the expected defect and the candidate passes. Reviewer receives the baseline commit, both outcomes and the input digests in the attributed results. Promotion and final integration checks rerun the test on the integrated tree and report that result as a recheck. The first implementation supports regular files in baseline trees up to 2,048 files and 64 MiB, with test inputs limited to 1 MiB per file. Unsupported trees and missing prerequisites leave reproduction inconclusive.
 
-Start a prepared task with `/controlled-dev run`. Read each native confirmation. The initial selection is **No, go back**. No, Esc, timeout or UI failure do not approve anything. Pending decisions can be opened through:
+Creating a task starts it. `/controlled-dev run` starts a task that was prepared but not started. Read each native confirmation. The initial selection is **No, go back**. No, Esc, timeout or UI failure do not approve anything. Pending decisions can be opened through:
 
 ```text
 /controlled-dev decide APPROVE
@@ -166,13 +178,15 @@ These commands still require explicit TUI confirmation by an operator authorized
 
 Status provides **Summary**, **Activity**, **Checks** and **Technical details**. Use arrows or Tab to change views, 1–4 as shortcuts, up/down or page keys to scroll, and Esc to close. In text editors, Ctrl+J inserts a newline. Status is a verified snapshot when opened; reopen it to refresh.
 
+When a task completes, a result card shows what changed, how it was verified (regression proven, tests passed, exact content checked, review only), the corrections used, the residual risks and what to do next. It never claims more verification than the evidence records.
+
 A successful test or Reviewer PASS alone does not complete a task. **COMPLETED** requires current, attributed evidence and all applicable confirmations. Completion freezes the verified candidate; integration into the original project is a separate fact.
 
 Failed checks retain bounded logs, attributed runtime observations and a cautious diagnosis. Corrections remain within the approved scope and retry budget, with independent review afterward. Redaction reduces common secret exposure but is not a universal secret detector.
 
 ### Debug lab
 
-When a check fails, the package can investigate before the correction. A read-only Observer proposes temporary traces; the package inserts them into a disposable copy of the candidate, runs the same approved check there and reports the observed values and output, for up to three rounds, until the Observer reaches a diagnosis. The candidate and the project never change, no correction attempt is used and the investigation is recorded as evidence. The correction dialog shows what the investigation found, and the Developer receives its diagnosis and observations together with the full failure evidence: every runtime event with its values, the check output, and whether the failure changed since the previous attempt. In supervised mode the investigation asks for its own confirmation; in controlled autonomy it runs within the approved limits. When no correction attempt remains, the package shows what was learned.
+When a check fails, the package can investigate before the correction. A read-only Observer proposes temporary traces; the package inserts them into a disposable copy of the candidate, runs the same approved check there and reports the observed values and output, for up to three rounds, until the Observer reaches a diagnosis. The candidate and the project never change, no correction attempt is used and the investigation is recorded as evidence. The correction dialog shows what the investigation found, and the Developer receives its diagnosis and observations together with the full failure evidence: every runtime event with its values, the check output, and whether the failure changed since the previous attempt. The investigation runs without its own confirmation, within the observation budget approved at creation: it changes nothing and uses no correction attempt. When no correction attempt remains, the package shows what was learned.
 
 `/controlled-dev diagnose [problem]` runs the same lab without a task: choose an approved check or type a command (no shell operators), confirm it, and read the diagnosis. The command runs with your permissions in temporary copies of the project without `.git`; regression pairs and checks that need Git history are not observable this way.
 

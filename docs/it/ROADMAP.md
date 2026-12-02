@@ -43,7 +43,7 @@ ciascuna mantiene test dedicati:
   ripetuto in un blocco, quindi le due modifiche appartengono alla fase 2.
 - Osservare con la strumentazione costa un tentativo di correzione (le tracce
   devono stare in una candidata eseguita dall'host) e il limite predefinito è 2.
-- In modalità supervisionata ogni correzione richiede una nuova approvazione.
+- In modalità supervisionata ogni correzione richiede una nuova approvazione. *(Task Rapidi: risolto nella fase 3.)*
 
 ## Fasi
 
@@ -135,18 +135,37 @@ correzione rientrano nel budget predefinito, senza tracce residue.
 | **Rigoroso** | Codice critico o richiesto da Paperclip | Prova di regressione obbligatoria, una conferma per passaggio, modalità rigida |
 | **Autonomo** | Lavoro pianificato | Piano e budget approvati una volta; nuove domande solo per cambiamenti sostanziali |
 
-- L'host propone il livello in base al rischio (percorsi, dimensione,
-  dipendenze, test esistenti). Una persona può alzarlo; un agente Paperclip non
-  può scendere sotto la propria soglia.
-- Un'approvazione iniziale copre obiettivo, file, verifiche e budget
-  (correzioni, osservazioni, costo).
-- Una scheda del risultato: cosa è cambiato, come è stato verificato
-  (regressione provata, test superati, solo revisione, non verificato), rischi
-  residui, lezione proposta, azioni.
-- Il vocabolario interno (candidata, incarnazione, checkpoint) passa nei dettagli tecnici.
+Stato:
 
-**Uscita:** un task Rapido richiede una conferma; i minuti umani per task
-calano in modo misurabile rispetto alla fase 0.
+- [x] **Livelli nel contratto.** `TaskSpec.rigour` (facoltativo, incluso
+      nell'hash) corrisponde alle regole di conferma: solo Rapido elimina la
+      conferma prima di ogni scrittura, ogni livello conserva l'accettazione
+      finale e ogni altra combinazione è rifiutata. Le correzioni di un task
+      Rapido sono ammesse dal budget approvato (TR-027), non da una nuova
+      approvazione. Autonomo resta l'attuale Autonomia controllata.
+- [x] **Proposta dal rischio.** Percorsi (dipendenze, CI, deployment,
+      migrazioni, codice di sicurezza), numero di file e presenza di verifiche
+      automatiche. Le persone possono solo alzare il livello; la modalità rigida
+      e Paperclip hanno Standard come soglia minima.
+- [x] **Rigoroso** richiede una verifica di regressione e mantiene Pi in sola
+      lettura finché il task è aperto nella sessione.
+- [~] **Un'approvazione iniziale** con il budget (correzioni e giri di
+      osservazione), per i task Rapidi; l'osservazione dei fallimenti non chiede
+      conferma a nessun livello. Il budget di costo non è fatto.
+- [x] **Scheda del risultato** al completamento; la lezione proposta appartiene alla fase 4.
+- [ ] **Vocabolario** (candidata, incarnazione, checkpoint) ancora da spostare nei dettagli tecnici.
+
+Differenze rispetto alla tabella, volute:
+
+- Rapido mantiene lo Scout: l'analisi durante l'esecuzione è richiesta dal
+  nucleo prima di qualunque scrittura, e le sue domande proteggono l'unica approvazione.
+- Il Reviewer interviene a ogni livello; non c'è ancora una soglia di dimensione.
+- Rapido richiede **due** conferme, non una: accettare il risultato e
+  integrarlo restano passi separati (garanzia 4).
+
+**Uscita:** un task Rapido richiede due conferme (avvio, accettazione) invece di
+quattro o più; i minuti umani per task calano in modo misurabile rispetto alla
+fase 0 (da misurare con il benchmark).
 
 ### Fase 4 — Memoria aperta
 
@@ -193,4 +212,4 @@ di debug, memoria) e **interfacce** (TUI, API, Paperclip). L'orchestratore
 - Verbi di recupero nell'interfaccia → `continue` (restano interni).
 - Una sola esecuzione per task pianificato → riesecuzione dal dossier, con la cronologia conservata.
 - Tetto fisso di 2 correzioni → budget di correzioni, osservazioni e costo approvato all'inizio.
-- Un'approvazione per ogni correzione in modalità supervisionata → un'approvazione per budget.
+- Un'approvazione per ogni correzione in modalità supervisionata → un'approvazione per budget (task Rapidi, fatto).

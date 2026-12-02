@@ -295,6 +295,7 @@ export function analyzeScopeChange(current:TaskSpec,proposed:TaskSpec):ScopeChan
   if(current.scope.strongConfinementRequired&&!proposed.scope.strongConfinementRequired)authorityChanges.push('STRONG_CONFINEMENT_RELAXED');
   for(const gate of ['beforeImplementation','onOracleDecision','beforeCompletion','onRetryExhausted'] as const)
     if(current.humanGates[gate]&&!proposed.humanGates[gate])authorityChanges.push(`HUMAN_GATE_DISABLED:${gate}`);
+  if(current.rigour!==proposed.rigour)authorityChanges.push('RIGOUR_CHANGED');
   if(current.objective!==proposed.objective)authorityChanges.push('OBJECTIVE_CHANGED');
   if(canonicalize(current.plan)!==canonicalize(proposed.plan)||canonicalize(current.currentTask)!==canonicalize(proposed.currentTask))authorityChanges.push('INPUT_SOURCE_CHANGED');
   const changedRequirementIds=new Set([...requirements.additions,...requirements.removals].map(value=>value.id));

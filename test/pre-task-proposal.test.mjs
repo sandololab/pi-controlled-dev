@@ -225,7 +225,8 @@ test('public new connects native wizard to read-only pre-task Scout before freez
   const old=process.env.PI_CODING_AGENT_DIR;process.env.PI_CODING_AGENT_DIR=data;t.after(()=>{if(old===undefined)delete process.env.PI_CODING_AGENT_DIR;else process.env.PI_CODING_AGENT_DIR=old});
   const git=(...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8'}).trim();git('init','-q');git('add','README.md');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','Fixture');
   const before=git('rev-parse','HEAD'),handlers=new Map(),messages=[];let command;
-  const originalEmit=bus.emit.bind(bus);bus.emit=(name,value)=>{if(name==='pi-subagents:runtime-agent-register:v1'&&value.name!==PRE_TASK_SCOUT_NAME){value.result={ok:true,registration:{dispose(){}}};return}originalEmit(name,value)};
+  // Only the proposal Scout is available: new freezes the spec, then reports that the task cannot start here.
+  const originalEmit=bus.emit.bind(bus);bus.emit=(name,value)=>{if(name==='pi-subagents:runtime-agent-register:v1'&&value.name!==PRE_TASK_SCOUT_NAME)return;originalEmit(name,value)};
   const {default:extension}=await import('../extensions/controlled-dev.ts');
   extension({events:bus,registerCommand(_name,c){command=c.handler},on(name,fn){const list=handlers.get(name)??[];list.push(fn);handlers.set(name,list);return()=>{}},getAllTools:()=>[],setActiveTools(){}});
   const ctx={mode:'tui',cwd:repo,sessionManager:{getSessionId:()=> 'owner'},ui:{notify:m=>messages.push(m),editor:async()=> 'Document the objective',select:async(_title,options)=>options[0],confirm:async()=>true}};
@@ -234,9 +235,10 @@ test('public new connects native wizard to read-only pre-task Scout before freez
   const {readProductionTaskInput}=await import('../src/production-bridge.ts');const {spec}=readProductionTaskInput(ctx);
   assert.equal(spec.objective,'Document the objective');assert.equal(spec.acceptanceCriteria[0].method,'REVIEW');assert.deepEqual(spec.acceptanceCriteria[0].commandIds,[]);
   assert.equal(spec.humanGates.beforeImplementation,true);assert.equal(spec.humanGates.beforeCompletion,true);
-  assert.deepEqual(spec.validationCommands[0].argv,['diff','--check']);assert.equal(bus.requests.filter(r=>r.method==='spawn').length,1);
+  assert.deepEqual(spec.validationCommands[0].argv,['diff','--check']);assert.equal(spec.rigour,'STANDARD');
+assert.equal(bus.requests.filter(r=>r.method==='spawn').length,1);
   assert.equal(bus.requests.find(r=>r.method==='spawn').params.agent,PRE_TASK_SCOUT_NAME);assert.equal(git('rev-parse','HEAD'),before);assert.equal(git('status','--porcelain'),'');
-  assert.match(messages.at(-1),/Task prepared/);for(const fn of handlers.get('session_shutdown'))await fn({},ctx);
+  assert.ok(messages.some(m=>/^Task prepared \(Standard\)/.test(m)));assert.match(messages.at(-1),/The task is saved\. Controlled Dev requires pi-subagents/);for(const fn of handlers.get('session_shutdown'))await fn({},ctx);
 });
 
 for(const recovery of ['retry in panel','return and retry command'])test(`failed project planning preserves goal, reports connection error and supports ${recovery}`,async t=>{

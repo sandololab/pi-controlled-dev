@@ -55,7 +55,7 @@ const CandidateManifest = object('CandidateManifest', { ...version, baseCommit: 
 const TaskSpec = object('TaskSpec', { ...version, taskId: ID, specRevision: UInt, title: Text, objective: LongText,
   plan: InputSource, currentTask: InputSource, requirements: list(Requirement,1,256), acceptanceCriteria: list(Criterion,1,256),
   scope: ScopeSpec, constraints: texts(0,128), validationCommands: list(CommandSpec,1,64), humanGates: GatePolicy,
-  retryPolicy: RetryPolicy, specHash: Hash }, { sourceApprovalGateId: ID });
+  retryPolicy: RetryPolicy, specHash: Hash }, { sourceApprovalGateId: ID, rigour: enumeration('QUICK','STANDARD','RIGOROUS') });
 const Context = enumeration('fresh','fork');
 const ControlledContextPolicy = object('ControlledContextPolicy', { ...version, defaultContext: Context, allowedContexts: list(Context,1,2) });
 const ControlledExtensionRef = object('ControlledExtensionRef', { ...version, id: ID, artifactHash: Hash });

@@ -29,7 +29,7 @@ const domainModules = ['src/external-human-channel.ts','src/workflow-result-stor
 const entry = 'extensions/controlled-dev.ts';
 const releaseModules = [
   'src/local-continuation.ts', 'src/source-file-index.ts', 'src/regression-recipe.cjs', 'src/regression-validation.ts',
-  'src/continue-plan.ts', 'src/debug-lab.ts', 'src/debug-lab-node.d.ts', 'src/debug-observer.ts',
+  'src/continue-plan.ts', 'src/debug-lab.ts', 'src/debug-lab-node.d.ts', 'src/debug-observer.ts', 'src/rigour.ts', 'src/result-card.ts',
 ];
 const agents = ['scout', 'developer', 'reviewer', 'oracle'].map((name) => `agents/${name}.md`);
 const skills = ['repository-analysis','validation-planning','controlled-review','task-planning','recovery-explanation','runtime-observability','scenario-management','evidence-management','software-design-quality','project-memory','project-planning','greenfield-bootstrap'].map(name=>`skills/${name}/SKILL.md`);
@@ -62,7 +62,7 @@ const bilingualDocs = [
   "docs/it/VALIDATION.md"
 ];
 const paperclipAssets = ['README.md','client.mjs','controller.mjs','conversation.mjs','daemon.mjs','protocol.mjs','worker.mjs'].map(name=>'integrations/paperclip/'+name);
-const expected = [...paperclipAssets,'test/external-human-paperclip.test.mjs','test/paperclip-daemon.test.mjs','test/paperclip-conversation.test.mjs','test/paperclip-worker.test.mjs','docs/CANDIDATE-STORAGE.md','docs/it/CANDIDATE-STORAGE.md','test/candidate-storage.test.mjs','docs/RELIABILITY-PLAN.md','docs/it/RELIABILITY-PLAN.md','docs/ROADMAP.md','docs/it/ROADMAP.md','benchmark/README.md','benchmark/tasks.csv','benchmark/results.csv','benchmark/summarize.mjs','test/benchmark-summary.test.mjs','test/continue-plan.test.mjs','test/parent-mode.test.mjs','test/debug-lab.test.mjs','test/debug-observer.test.mjs','test/host-command.test.mjs','test/host-command-recovery.test.mjs','test/workflow-checkpoint.test.mjs','test/candidate-read-reuse.test.mjs','test/review-preparation.test.mjs',
+const expected = [...paperclipAssets,'test/external-human-paperclip.test.mjs','test/paperclip-daemon.test.mjs','test/paperclip-conversation.test.mjs','test/paperclip-worker.test.mjs','docs/CANDIDATE-STORAGE.md','docs/it/CANDIDATE-STORAGE.md','test/candidate-storage.test.mjs','docs/RELIABILITY-PLAN.md','docs/it/RELIABILITY-PLAN.md','docs/ROADMAP.md','docs/it/ROADMAP.md','benchmark/README.md','benchmark/tasks.csv','benchmark/results.csv','benchmark/summarize.mjs','test/benchmark-summary.test.mjs','test/continue-plan.test.mjs','test/parent-mode.test.mjs','test/debug-lab.test.mjs','test/debug-observer.test.mjs','test/rigour.test.mjs','test/host-command.test.mjs','test/host-command-recovery.test.mjs','test/workflow-checkpoint.test.mjs','test/candidate-read-reuse.test.mjs','test/review-preparation.test.mjs',
   ...bilingualDocs, 'test/language.test.mjs', ...releaseModules,
   '.github/workflows/ci.yml', 'CHANGELOG.md', 'docs/integrations/paperclip.md', 'test/local-continuation.test.mjs',
   'test/proposal-waiting-ux.test.mjs','test/project-opening-preview.test.mjs','test/developer-baseline.test.mjs',

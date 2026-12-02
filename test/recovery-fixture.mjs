@@ -66,6 +66,7 @@ export async function restartFixture(root,checkpoint='READY',resume=false,dispos
     {...f.TaskSpec,taskId,scope:{...f.ScopeSpec,repoRoot:repo},plan:{...f.InputSource,snapshot:source},currentTask:{...f.InputSource,snapshot:source},
       validationCommands:[{...f.CommandSpec,executable:process.execPath,argv:['-e','process.exit(0)']}]};
   if(checkpoint==='DEVELOPER_BOUNDED_EXHAUSTED'){spec.retryPolicy={...spec.retryPolicy,maxReworkAttempts:0};checkpoint='DEVELOPER_BOUNDED'}
+  if(options.specOverrides&&!resume)Object.assign(spec,options.specOverrides(spec));
   const sourceArtifacts=[source];if(options.preparedSpec)for(const input of [spec.plan,spec.currentTask])sourceArtifacts.push(store.put(input.snapshot.id,input.inline,input.snapshot.mediaType));
   if(!resume)spec.specHash=api.hashContract('TaskSpec',spec);
   const memoryScenario=memorySetup&&!resume?await memorySetup({data,repo,store,spec}):undefined;
@@ -196,9 +197,9 @@ export async function restartFixture(root,checkpoint='READY',resume=false,dispos
   if(['TESTING','READY','AWAITING_HUMAN','FINAL_GATE','COMPLETED','REWORK_READY','REVIEWER_TIMEOUT','REVIEWER_NOT_DISPATCHED','REVIEWER_CRASH','DEVELOPER_INFRA','DEVELOPER_BOUNDED','REVIEWER_UNKNOWN','REWORK_EXHAUSTED','VALIDATION_REWORK','SCOPE_BASELINE','SCOPE_PENDING'].includes(checkpoint))o.ready(o.state.revision);
   if(options.productionDriver){
     const {continueProductionWorkflow}=await import('../src/production-bridge.ts');
-    options.beforeDriver?.(o);const notifications=[];
-    const ctx={mode:'tui',cwd:repo,sessionManager:{getSessionId:()=> 'owner'},ui:{notify(message){notifications.push(message)},async confirm(){return true}}};
-    const result=await continueProductionWorkflow(o,ctx);o.dispose();return {repo,data,storeRoot:store.root,state:o.state,result,notifications};
+    options.beforeDriver?.(o);const notifications=[],confirmations=[];
+    const ctx={mode:'tui',cwd:repo,sessionManager:{getSessionId:()=> 'owner'},ui:{notify(message){notifications.push(message)},async confirm(title){confirmations.push(title);return true}},...(options.debugObserver?{debugObserver:options.debugObserver}:{})};
+    const result=await continueProductionWorkflow(o,ctx);o.dispose();return {repo,data,storeRoot:store.root,state:o.state,result,notifications,confirmations,events:o.events};
   }
   if(options.productionAutonomy){
     const {continueProductionWorkflow}=await import('../src/production-bridge.ts'),a=memoryScenario.autonomy;

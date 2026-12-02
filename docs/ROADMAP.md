@@ -41,7 +41,7 @@ keeps dedicated tests:
   both changes belong to phase 2.
 - Observing with instrumentation costs a rework attempt (traces must be in a
   candidate the host runs), and the default rework cap is 2.
-- In supervised mode every correction needs a new human approval.
+- In supervised mode every correction needs a new human approval. *(Quick tasks: fixed in phase 3.)*
 
 ## Phases
 
@@ -127,16 +127,35 @@ rounds fit the default budget, with no trace residue.
 | **Rigorous** | Critical code or required by Paperclip | Mandatory regression proof, one confirmation per step, strict mode |
 | **Autonomous** | Planned work | Plan and budget approved once; new questions only on material change |
 
-- The host proposes the level from risk (paths, size, dependencies, existing
-  tests). People may raise it; a Paperclip agent cannot go below its floor.
-- One approval up front covers objective, files, checks and budget (rework,
-  observations, cost).
-- A result card: what changed, how it was verified (regression proven, tests
-  passed, review only, unverified), residual risks, proposed lesson, actions.
-- Internal vocabulary (candidate, incarnation, checkpoint) moves to technical details.
+Status:
 
-**Exit:** a Quick task needs one confirmation; human minutes per task drop measurably
-against the phase 0 baseline.
+- [x] **Levels in the contract.** `TaskSpec.rigour` (optional, hashed) is
+      mirrored by the gate policy: Quick alone drops the per-writer gate, every
+      level keeps the final acceptance, and any other combination is rejected.
+      Corrections of a Quick task are admitted by the approved budget (TR-027),
+      not by a new approval. Autonomous stays the existing Controlled Autonomy.
+- [x] **Proposal from risk.** Paths (dependencies, CI, deployment, migrations,
+      security code), number of files and presence of automated checks. People
+      may only raise the level; strict mode and Paperclip have Standard as floor.
+- [x] **Rigorous** requires a regression check and keeps Pi read-only while the
+      task is open in the session.
+- [~] **One approval up front** with the budget (corrections and observation
+      rounds), for Quick tasks; the observation of failures needs no
+      confirmation at any level. A cost budget is not done.
+- [x] **Result card** at completion; the proposed lesson belongs to phase 4.
+- [ ] **Vocabulary** (candidate, incarnation, checkpoint) still to move to technical details.
+
+Differences from the table, by design:
+
+- Quick keeps the Scout: the run-time analysis is required by the core before
+  any writer, and its questions protect the single approval.
+- The Reviewer runs at every level; there is no size threshold yet.
+- Quick needs **two** confirmations, not one: accepting the result and
+  integrating it stay separate (invariant 4).
+
+**Exit:** a Quick task needs two confirmations (start, accept) instead of four or
+more; human minutes per task drop measurably against the phase 0 baseline (to
+measure with the benchmark).
 
 ### Phase 4 — Open memory
 
@@ -183,4 +202,4 @@ production bridge (about 1,100 lines) are the first candidates.
 - Recovery verbs in the interface → `continue` (they stay internal).
 - One execution per planned task → re-execution from the dossier, history kept.
 - Fixed rework cap of 2 → budget of rework, observations and cost approved up front.
-- One approval per correction in supervised mode → one approval per budget.
+- One approval per correction in supervised mode → one approval per budget (Quick tasks, done).

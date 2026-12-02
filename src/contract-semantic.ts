@@ -406,6 +406,8 @@ export function crossSemantics(name: ContractName, input: unknown, ctx: Validati
       if (x.retryPolicy.maxReworkAttempts > (ctx.globalReworkCap ?? 2)) bad('REWORK_CAP');
       if (ctx.modelExtracted === undefined) issue(errors,'context','CONTEXT_REQUIRED','context.modelExtracted');
       if (ctx.modelExtracted && !x.sourceApprovalGateId) bad('EXTRACTION_APPROVAL');
+      // A level is mirrored by its gates: Quick alone drops the per-writer confirmation; every level keeps the final one.
+      if (x.rigour!==undefined && ((x.rigour==='QUICK')===x.humanGates.beforeImplementation || !x.humanGates.beforeCompletion)) bad('RIGOUR_GATES');
       if (x.sourceApprovalGateId) {
         const g=resolve(x.sourceApprovalGateId,'HumanGate','$.sourceApprovalGateId');
         if (g && (g.taskId!==x.taskId || g.specHash!==x.specHash || g.type!=='beforeImplementation' || !['APPROVED','CONSUMED'].includes(g.status))) bad('EXTRACTION_GATE');

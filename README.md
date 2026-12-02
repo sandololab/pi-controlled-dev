@@ -202,7 +202,9 @@ Dirty targets, stale approvals, unexpected branches, conflicts, failed checks an
 
 ## Memory, notes and portability
 
-Project Memory stores software architecture decisions, technical lessons, conventions and constraints across tasks. Proposals require a separate human decision before becoming current. A lesson remains advice; accepted decisions and current constraints require explicit assessment of divergence. `/controlled-dev memory` opens this view.
+Project Memory stores software architecture decisions, technical lessons, conventions and constraints across tasks. Proposals require a separate human decision before becoming current. A lesson remains advice; accepted decisions and current constraints require explicit assessment of divergence. `/controlled-dev memory` opens this view: proposals waiting for a decision come first, and each decision can carry a reason that is kept with it. `/controlled-dev memory import` turns existing ADRs tracked in Git into proposals.
+
+The memory is open to any Pi session in the project. Accepted decisions, conventions and constraints are part of the conversation model's context, and the read-only `controlled_dev_memory` tool searches the whole memory, lessons included; it works in strict mode too. The notes also contain `Indexes/AGENTS.md`, the current records in the format other coding agents read, ready to copy into the repository. A Developer that corrects a failed check may propose a lesson; the host links it to the investigation that observed the failure.
 
 The host supplies bounded, relevant memory and records exactly which revisions and digests each role received. Markdown and Obsidian notes explain tasks, scenarios, runs, evidence, reviews, decisions and plans. JSON records retain authority. Personal notes are preserved separately and are not overwritten by regeneration.
 

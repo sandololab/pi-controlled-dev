@@ -103,6 +103,22 @@ Task memory explains one objective, candidate, validation, review and its decisi
 
 Open `/controlled-dev memory` or **Project memory**. Inspect meaning, status, scope and evidence before accepting, activating, rejecting, retiring or replacing a memory. Roles and trusted hosts can submit proposals under the same contract; roles cannot adopt them. Replacements present both changes and retain linked history. No, cancellation or dialog failure records no decision.
 
+The view works as one inbox: proposals waiting for a decision come first, marked **To review**, and the overview counts them together with current records whose evidence changed. Each record says who proposed it and in which task. Before the confirmation the package asks **Why?**: the answer is optional, is recorded with the native confirmation and appears in the record's notes under **Human decisions**. Escape at that question cancels the decision.
+
+## Existing decision records
+
+`/controlled-dev memory import`, or **Import existing decision records (ADRs)** in the memory view, reads Git-tracked Markdown in `adr/`, `adrs/`, `decisions/` or `architecture-decisions/` folders. It understands the common ADR shapes (title, Context, Decision, Consequences, Alternatives, Status). After one confirmation each record becomes a proposal linked to its file by digest; it is followed only after you accept it. Superseded, deprecated or rejected records, files without a Decision section and files already imported are skipped and listed. Text containing absolute paths cannot be stored and is skipped too.
+
+## Memory in the conversation
+
+Any Pi session opened in the project sees the accepted decisions, conventions and constraints in its context, with a reminder to state any departure explicitly. Lessons are not loaded all at once: the conversation model searches them with the read-only `controlled_dev_memory` tool, by words or paths. The tool also lists proposals when asked, marked as not rules. It is available in every mode, strict included, and only when Pi reports it was registered by this package.
+
+The notes contain `Indexes/AGENTS.md`: the current records in the format other coding agents read. Copy it into the repository if you want them to follow it; the package does not change project files itself.
+
+## Lessons from corrections
+
+When a check fails and a correction follows, the Developer may propose one technical lesson about the cause it fixed. The host links that proposal to the debug investigation, so the lesson has evidence and can be activated. The result card says how many memory proposals the task produced.
+
 Memory approval is separate from task creation, implementation and completion; it changes neither candidate nor scope. A separate project-level decision needs a free workspace. If a task holds locks, finish or recover it through its proper path; do not delete locks or store data.
 
 ## Selection and receipts

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Open the project memory to every Pi session in the project. Accepted decisions, conventions and constraints appear in the conversation model's context, and the new read-only `controlled_dev_memory` tool searches them, together with lessons and, on request, proposals marked as not rules. The tool is available in every mode, strict included, and only when Pi reports it was registered by this package.
+- Generate `Indexes/AGENTS.md` in the memory notes: the current records in the format other coding agents read. Proposals and lessons with stale evidence are left out.
+- `/controlled-dev memory` is now one review inbox: proposals waiting for a decision come first, the overview counts them, and each record says who proposed it. A decision can carry an optional reason, recorded with the native confirmation and shown in the notes.
+- Add `/controlled-dev memory import`: Git-tracked ADRs in `adr/`, `adrs/`, `decisions/` or `architecture-decisions/` folders become proposals linked to their file by digest, after one confirmation. Superseded or deprecated records and files without a Decision section are skipped and listed.
+- A Developer correcting a failed check may propose one technical lesson; the host links it to the debug investigation, so a person can activate it. The result card counts the memory proposals made during the task.
 - Add rigour levels. At creation the host proposes **Quick**, **Standard** or **Rigorous** from the editable paths and checks; a person can raise the level, never lower it, and strict mode and Paperclip never offer Quick. The level is an optional, hashed `TaskSpec.rigour` field that must match the gate policy. A Quick task needs two confirmations, to create and start it and to accept the result; corrections and observations of failures run within the budget shown at creation (TR-027). A Rigorous task requires a regression check and keeps Pi read-only while it is open.
 - Creating a task now starts it. The creation confirmation shows the level, why it was proposed and the correction and observation budget.
 - The debug investigation of a failed check no longer asks for its own confirmation: it changes nothing and uses no correction attempt.

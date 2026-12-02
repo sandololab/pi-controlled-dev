@@ -176,7 +176,34 @@ fase 0 (da misurare con il benchmark).
 - Selezione assistita delle lezioni con il motivo registrato; importazione
   iniziale di ADR e documenti esistenti come proposte.
 
-**Uscita:** meno errori ripetuti nei task `repeat` del benchmark.
+Stato:
+
+- [x] **Strumento di consultazione.** `controlled_dev_memory` cerca i record
+      correnti per parole e percorsi, e le proposte solo su richiesta, indicate
+      come non vincolanti. È in sola lettura ed è consentito in tutte le
+      modalità, compresa quella rigida, solo quando Pi indica che è stato
+      registrato dalla cartella di questo package.
+- [x] **Memoria nel contesto.** Decisioni accettate, convenzioni e vincoli attivi
+      sono una sezione limitata del contesto del modello in qualunque sessione Pi
+      nel progetto; le lezioni si cercano, non vengono iniettate.
+- [~] **Proiezione `AGENTS.md`.** Generata come `Indexes/AGENTS.md` nelle note
+      della memoria, mai nel repository: il package modifica i file del progetto
+      solo con l'integrazione (invariante 4). La persona la copia se vuole.
+- [~] **Un'unica casella di revisione.** `/controlled-dev memory` elenca prima le
+      proposte e le conta; la scheda del risultato conta le proposte fatte da un
+      task. L'unica richiesta umana con Paperclip va con l'API senza interfaccia
+      (fase 5).
+- [x] **Motivo registrato.** Facoltativo, legato al contenuto della conferma
+      nativa, mostrato nelle note.
+- [x] **Lezioni assistite.** Il Developer che corregge può proporre una lezione;
+      l'host la collega all'indagine del debug lab, così ha un'evidenza e può
+      essere attivata.
+- [~] **Importazione iniziale.** Gli ADR tracciati da Git diventano proposte con
+      evidenza sul file. Altri documenti (convenzioni, guide per contribuire) non
+      vengono ancora importati.
+
+**Uscita:** meno errori ripetuti nei task `repeat` del benchmark (da misurare
+con il benchmark).
 
 ### Fase 5 — API senza interfaccia e Paperclip
 

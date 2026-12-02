@@ -135,6 +135,22 @@ Apri `/controlled-dev memory`, oppure scegli **Project memory** nel menu. Puoi l
 
 Per una proposta disponibile puoi scegliere l’accettazione o l’attivazione, oppure decidere di non adottarla. Per una memoria corrente puoi registrarne il ritiro. Una nuova proposta può sostituire una memoria corrente: il dialogo presenta entrambe le modifiche e la storia resta collegata. Ogni cambiamento di questo tipo richiede il pannello umano di conferma. Se scegli No o annulli, nessuna decisione viene registrata.
 
+La vista funziona come un'unica casella da esaminare: le proposte in attesa di decisione compaiono per prime, segnate **To review**, e il riepilogo le conta insieme alle memorie correnti le cui evidenze sono cambiate. Ogni record dice chi l'ha proposto e in quale task. Prima della conferma il package chiede **Why?**: la risposta è facoltativa, viene registrata con la conferma nativa e compare nelle note del record sotto **Human decisions**. Esc a quella domanda annulla la decisione.
+
+## Decisioni già scritte (ADR)
+
+`/controlled-dev memory import`, oppure **Import existing decision records (ADRs)** nella vista della memoria, legge i file Markdown tracciati da Git nelle cartelle `adr/`, `adrs/`, `decisions/` o `architecture-decisions/`. Riconosce le forme comuni degli ADR (titolo, Context, Decision, Consequences, Alternatives, Status). Dopo una sola conferma ogni record diventa una proposta collegata al suo file tramite digest, ed è seguita solo dopo che l'hai accettata. Gli ADR superati, deprecati o respinti, i file senza sezione Decision e quelli già importati vengono saltati ed elencati. Anche i testi che contengono percorsi assoluti non possono essere salvati e vengono saltati.
+
+## La memoria nella conversazione
+
+Ogni sessione Pi aperta nel progetto vede nel proprio contesto le decisioni accettate, le convenzioni e i vincoli attivi, con l'invito a dichiarare esplicitamente ogni scostamento. Le lezioni non vengono caricate tutte insieme: il modello della conversazione le cerca con lo strumento in sola lettura `controlled_dev_memory`, per parole o percorsi. Su richiesta lo strumento elenca anche le proposte, indicate come non vincolanti. È disponibile in tutte le modalità, compresa strict, e solo quando Pi indica che è stato registrato da questo package.
+
+Le note contengono `Indexes/AGENTS.md`: i record correnti nel formato che leggono gli altri agenti di programmazione. Copialo nel repository se vuoi che lo seguano; il package non modifica da solo i file del progetto.
+
+## Lezioni dalle correzioni
+
+Quando una verifica fallisce e segue una correzione, il Developer può proporre una lezione tecnica sulla causa che ha corretto. L'host collega la proposta all'indagine del debug lab, così la lezione ha un'evidenza e può essere attivata. La scheda del risultato indica quante proposte di memoria ha prodotto il task.
+
 La conferma della memoria è distinta dalla creazione del task, dall’approvazione dell’implementazione e dal completamento. Non modifica candidata o scope. Una decisione project-level separata richiede che il workspace sia libero; se un task ne detiene i lock, termina o recupera quel task attraverso il percorso previsto prima di cambiare la memoria. Non cancellare manualmente i lock o i dati dello store.
 
 ## Quali memorie vengono usate

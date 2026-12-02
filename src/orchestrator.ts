@@ -21,6 +21,7 @@ import type { TrustedConfirmationRequest, TrustedConfirmationReceipt } from './t
 import { runQuiescent, runProofRef, verifyReviewerNoDispatchProof } from './run-quiescence.js';
 import { regressionCommand } from './regression-validation.js';
 import type { DebugInvestigation } from './debug-lab.js';
+import { DEBUG_INVESTIGATION_MEDIA } from './debug-lab.js';
 import type { ReviewerNoDispatchProof } from './run-quiescence.js';
 import type { DevelopmentProfile } from './development-profile.js';
 import { consumePolicyCapability, assertPolicyCapabilityCurrent, POLICY_AUTHORIZATION_MEDIA } from './policy-authorization.js';
@@ -1495,7 +1496,7 @@ export class CentralOrchestrator {
     this.#verifyCandidateCurrent();
     const candidate=this.#state.candidate!,id=`debug-investigation-${validationId.slice('validation-'.length)}`;
     const ref=this.#store.put(id,canonicalize({schemaVersion:1,kind:'DEBUG_INVESTIGATION',validationId,candidateGeneration:candidate.generation,
-      candidateDigest:candidate.digest,investigation}),'application/vnd.pi-controlled-dev.debug-investigation+json');
+      candidateDigest:candidate.digest,investigation}),DEBUG_INVESTIGATION_MEDIA);
     this.#addRecord(ref.id,'ArtifactRef',ref);
     this.#record('RECONCILED',expectedRevision,'Debug investigation recorded from a disposable copy; candidate and project unchanged',state=>state,[ref.id]);
   }
@@ -1867,8 +1868,13 @@ export class CentralOrchestrator {
     if(this.#store&&'memoryProposals' in output&&output.memoryProposals?.length){
       const repo=ProjectMemoryRepository.open(this.#store.agentDataRoot,this.#state.repoRoot,this.#store.artifactInspection,
         {create:true,manager:this.#lockManager,workspaceLock:this.#locks.workspace})!;
+      // A lesson proposed by a correcting Developer cites what the host observed: the latest debug
+      // investigation of this task. The host adds the link; agents cannot name task artifacts.
+      const investigation=[...this.#records.values()].filter(r=>r.kind==='ArtifactRef'&&(r.value as ArtifactRef).mediaType===DEBUG_INVESTIGATION_MEDIA).at(-1)?.value as ArtifactRef|undefined;
       for(const proposal of output.memoryProposals){
-        const record=repo.propose(proposal,{role:assignment.role as 'Scout'|'Developer'|'Reviewer',taskId:assignment.taskId});
+        const linked=assignment.role==='Developer'&&investigation&&proposal.recordKind==='technical-lesson'&&!proposal.evidenceRefs.length
+          ?{...proposal,evidenceRefs:[{kind:'artifact' as const,id:investigation.id,taskId:assignment.taskId,relativePath:`tasks/${assignment.taskId}/${investigation.relativeStorePath}`,digest:investigation.digest}]}:proposal;
+        const record=repo.propose(linked,{role:assignment.role as 'Scout'|'Developer'|'Reviewer',taskId:assignment.taskId});
         const ref=this.#store.put(`memory-proposal-${record.recordId}`,canonicalize({schemaVersion:1,projectId:record.projectId,
           recordKind:record.recordKind,recordId:record.recordId,revision:record.revision,digest:record.contentDigest}),
           'application/vnd.pi-controlled-dev.memory-proposal-reference+json');

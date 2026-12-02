@@ -19,6 +19,8 @@ import type { CommandSpec } from './contracts.js';
 import { inventoryHash, inventoryTree } from './controlled-agent-runtime.js';
 import { RUNTIME_EVENT_PREFIX, redactRuntimeText } from './runtime-observability.js';
 
+/** Media type of a recorded investigation in a task store. */
+export const DEBUG_INVESTIGATION_MEDIA='application/vnd.pi-controlled-dev.debug-investigation+json';
 export const DEBUG_LAB_LIMITS = Object.freeze({
   rounds: 3, traces: 12, traceBytes: 2048, text: 4000,
   copyBytes: 512 * 1024 * 1024, copyEntries: 100_000,

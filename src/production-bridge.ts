@@ -36,6 +36,9 @@ import { taskWizard, wizardSummary } from './task-wizard.js';
 import type { ProposeTask } from './task-wizard.js';
 import { compileValidations } from './validation-proposals.js';
 import { regressionCommand } from './regression-validation.js';
+import { proposeRigour, rigourCard, rigourGates, rigourOf, assertRigourConsistent, RIGOUR_LABELS, RIGOUR_SUMMARIES } from './rigour.js';
+import type { RigourLevel, RigourProposal } from './rigour.js';
+import { resultCard } from './result-card.js';
 import { CurrentProject } from './current-project.js';
 import { execFileSync } from 'node:child_process';
 import { Buffer } from 'node:buffer';
@@ -74,6 +77,8 @@ export interface ProductionCommandContext {
   readonly ui:ControlledUI;
   /** Read-only debug Observer; absent when pi-subagents is unavailable. */
   readonly debugObserver?:ObservationAgent&{readonly available?:boolean};
+  /** Lowest rigour level this session may choose (strict mode and Paperclip: Standard). */
+  readonly rigourFloor?:RigourLevel;
 }
 export interface ProductionRunResult {readonly outcome:'COMPLETED'|'NOT_CONFIRMED'|'REWORK_REQUIRED'|'BLOCKED'|'FAILED';readonly taskId:string}
 export interface ProductionTaskInputStatus {readonly source:'host-control-plane';readonly path:string;readonly exists:boolean;readonly valid:boolean;readonly specHash?:string}
@@ -418,8 +423,14 @@ export async function createProductionTask(ctx:ProductionCommandContext,propose?
   const proposal=automatic?proposalDraft(planned!.seed.objective,planned!.scoutResult!):await taskWizard(ctx.ui,propose,planned?{...planned.seed,compact:true}:undefined,investigationFor);if(!proposal)return;
   const {objective,scope:allowedPaths,criteria}=proposal;
   const commands=compileValidations(proposal,executablePath);
-  const planText=[planned?.seed.designContext,wizardSummary(proposal)].filter(Boolean).join('\n\n');
-  const confirmed=automatic?true:await confirmHumanDisplay(ctx,`${wizardSummary(proposal)}\n\nYou are creating this task with the specified files and checks. Another confirmation will be requested before files are changed.${planned?.seed.designContext?"\n\nPreviously planned project structure\n"+planned.seed.designContext:''}`,"Create the task?");
+  const retryPolicy:TaskSpec['retryPolicy']={schemaVersion:1,maxReworkAttempts:2,maxInfrastructureRetries:1,maxDispatches:8,maxEscalationEpisodes:1};
+  // Autonomous tasks keep every gate and are authorized by the approved policy instead of a level.
+  const suggested=automatic?undefined:proposeRigour(proposal,{floor:ctx.rigourFloor});
+  const level=suggested?await chooseRigour(ctx,suggested):undefined;if(suggested&&!level)return;
+  const planText=[planned?.seed.designContext,wizardSummary(proposal),level?`Rigour level: ${RIGOUR_LABELS[level]}`:undefined].filter(Boolean).join('\n\n');
+  const confirmed=automatic?true:await confirmHumanDisplay(ctx,`${wizardSummary(proposal)}\n\n${rigourCard(suggested!,level!,retryPolicy)}\n\n${level==='QUICK'
+    ?"If you confirm, the task is created and started. The Developer works in an isolated copy without asking again; nothing reaches the project until you accept the result and integrate it."
+    :"If you confirm, the task is created and started. You will confirm again before files are changed."}${planned?.seed.designContext?"\n\nPreviously planned project structure\n"+planned.seed.designContext:''}`,"Create the task?");
   if(ctx.sessionManager.getSessionId()!==session||realpathSync(ctx.cwd)!==repo)throw new Error("The session changed: creation canceled.");
   if(!confirmed)return;
   // Direct creation requires confirmation; autonomous creation requires the separate exact policy admission below.
@@ -435,10 +446,10 @@ export async function createProductionTask(ctx:ProductionCommandContext,propose?
     }),
     scope:{schemaVersion:1,repoRoot:repo,baseRef:'HEAD',allowedPaths,deniedPaths:automatic?[...automatic.repo.policy(automatic.repo.run(automatic.runId)).taskBounds.find(b=>b.plannedTaskId===automatic.plannedTaskId)!.protectedPaths]:[],strongConfinementRequired:false},
     constraints:[...proposal.architectureFindings.map(value=>`Architecture finding: ${value}`),...proposal.designExpectations.map(value=>`Design expectation: ${value}`)],validationCommands:commands,
-    humanGates:{schemaVersion:1,beforeImplementation:true,onScopeChange:true,onOracleDecision:true,beforeCompletion:true,onRetryExhausted:true},
-    retryPolicy:{schemaVersion:1,maxReworkAttempts:2,maxInfrastructureRetries:1,maxDispatches:8,maxEscalationEpisodes:1},specHash:'0'.repeat(64)};
+    humanGates:rigourGates(level??'STANDARD'),retryPolicy,...(level?{rigour:level}:{}),specHash:'0'.repeat(64)};
   const spec=freezeTaskSpec({...draft,specHash:hashContract('TaskSpec',draft)},
     {records:[plan,currentTask].map(s=>({id:s.snapshot.id,kind:'ArtifactRef',value:s.snapshot})),modelExtracted:false});
+  assertRigourConsistent(spec);
   const admission=automatic?automatic.repo.authorize(automatic.runId,'TaskSpec',{plannedTaskId:automatic.plannedTaskId,spec,scout:planned!.scoutResult!} as any):undefined;
   const encoded=Buffer.from(canonicalize(spec),'utf8');
   if(encoded.byteLength>256*1024||inspectArtifact(encoded)!=='ACCEPT')throw new Error("The task is too large or contains data that cannot be exported safely.");
@@ -458,7 +469,15 @@ export async function createProductionTask(ctx:ProductionCommandContext,propose?
     renameSync(temp,path);const dir=openSync(dirname(path),'r');try{fsyncSync(dir)}finally{closeSync(dir)}
   });
   if(admission){const resultRef=automatic!.repo.store.put(`created-spec-${spec.specHash}`,canonicalize(spec),'application/json');automatic!.repo.recordEffect(admission.ref,[resultRef]);}
-  if(!automatic)ctx.ui.notify(planned?"Task prepared from the plan. The original project was not modified.":"Task prepared. Use /controlled-dev run to start it. The original project was not modified.",'info');return spec;
+  if(!automatic)ctx.ui.notify(`Task prepared (${RIGOUR_LABELS[rigourOf(spec)]}). The original project was not modified.`,'info');return spec;
+}
+/** Navigation only: the binding confirmation that follows shows the chosen level and its budget. */
+async function chooseRigour(ctx:ProductionCommandContext,proposal:RigourProposal):Promise<RigourLevel|undefined>{
+  if(proposal.choices.length===1||!ctx.ui.select)return proposal.level;
+  const labels=proposal.choices.map(level=>`${RIGOUR_LABELS[level]}${level===proposal.level?" (proposed)":''} — ${RIGOUR_SUMMARIES[level]}`);
+  const choice=await ctx.ui.select(`How carefully should this task run?\n${proposal.reasons.join(' ')}`,labels);
+  const index=choice===undefined?-1:labels.indexOf(choice);
+  return index<0?undefined:proposal.choices[index];
 }
 
 export function inspectProductionTaskInput(ctx:Pick<ProductionCommandContext,'cwd'>):ProductionTaskInputStatus{
@@ -489,6 +508,7 @@ export function diagnoseProductionBaseline(repoRoot:string,baseRef:string):Basel
 function productionTaskInput(ctx:Pick<ProductionCommandContext,'cwd'>):ReturnType<typeof readProductionTaskInput>&{baselineCommit:string}{
   const input=readProductionTaskInput(ctx);
   if(input.spec.scope.repoRoot!==input.repo)throw new Error('PROJECT_REBIND_REQUIRED');
+  assertRigourConsistent(input.spec);
   const diagnostic=diagnoseProductionBaseline(input.repo,input.spec.scope.baseRef);
   if(diagnostic.reasonCode!=='PASS')throw new ProductionTaskInputError('CONTROLLED_DEV_TASK_BASELINE_INVALID',input.path,diagnostic.reasonCode);
   return {...input,baselineCommit:diagnostic.headCommit!};
@@ -534,7 +554,7 @@ export function renderProductionStatus(ctx:ProductionCommandContext,current?:Cen
     if((error as Error).message!=='RECOVERY_TASK_NOT_FOUND'||taskId)throw error;
   }
   if(!target){
-    if(input)return `Objective: ${display(input.spec.objective)}\nStatus: Task ready to start\nLast completed step: Task preparation\nWorking version: none\nConfirmation required: before changing code\nRecovery required: no\nCompletion: not reached yet\nUse /controlled-dev run.`;
+    if(input)return `Objective: ${display(input.spec.objective)}\nStatus: Task ready to start\nLevel: ${RIGOUR_LABELS[rigourOf(input.spec)]}\nLast completed step: Task preparation\nWorking version: none\nConfirmation required: ${input.spec.humanGates.beforeImplementation?"before changing code":"to accept the result"}\nRecovery required: no\nCompletion: not reached yet\nUse /controlled-dev run.`;
     return "No Controlled Dev task in progress in this project.\nUse /controlled-dev new.";
   }
   const repair=classifyStore(target.data,target.storeRoot);let ledger:ReturnType<typeof DurableStore.load>;
@@ -989,12 +1009,12 @@ async function acceptWorkflowGate(ctx:ProductionCommandContext,workflow:CentralO
   workflow.acceptPolicyAuthorization(request.snapshot,receipt as PolicyAuthorizationCapability);
   const stateRef=workflow.events.at(-1)!.stateAfter;ctx.autonomy.repo.recordTaskStateEffect((receipt as PolicyAuthorizationCapability).ref,stateRef);return {decision:'APPROVE' as const,authorizationKind:'PolicyDerivedAuthorization' as const};
 }
-const INVESTIGATION_EXPLANATION="Before the correction, a read-only Observer can propose temporary traces. The package inserts them into disposable copies of the candidate, runs the same approved check there and shows what it observed, for up to three rounds. Nothing in the project or the candidate changes, no correction attempt is used, and the correction still needs your separate authorization.";
-/** Observe the failed check on disposable copies before the correction is authorized. */
+/** Observe the failed check on disposable copies before the correction is authorized.
+ * It runs without a question: it changes neither the project nor the candidate,
+ * uses no correction attempt and stays within the observation budget shown at creation. */
 async function investigateProductionFailure(workflow:CentralOrchestrator,ctx:ProductionCommandContext):Promise<void>{
   const observer=ctx.debugObserver,target=workflow.debugTarget();
   if(!observer||observer.available===false||!target)return;
-  if(!ctx.autonomy&&!await confirmHumanDisplay(ctx,INVESTIGATION_EXPLANATION,"Investigate the failure before correcting it?"))return;
   let status="Status: Planning the first observation";
   try{
     const investigation=await withProgress(ctx.ui,()=>status,()=>investigateFailure({agent:observer,sourceRoot:target.candidateRoot,objective:target.objective,
@@ -1070,10 +1090,13 @@ export async function continueProductionWorkflow(workflow:CentralOrchestrator,ct
     if(!receipt){ctx.ui.notify("Confirmation not received: the task remains waiting. Use /controlled-dev status.",'warning');return {outcome:'NOT_CONFIRMED',taskId:spec.taskId}}
     await acceptWorkflowGate(ctx,workflow,request,receipt);workflow.complete(workflow.state.revision);
     await freezeProductionCandidate(ctx,spec.taskId);
-    ctx.ui.notify(renderProductionStatus(ctx,workflow),'info');return {outcome:'COMPLETED',taskId:spec.taskId};
+    ctx.ui.notify(completionNotice(ctx,workflow),'info');return {outcome:'COMPLETED',taskId:spec.taskId};
   }
-  if(workflow.state.state==='READY'||workflow.state.state==='TESTING'){
-    if(workflow.state.state==='READY'){
+  // A Quick task has no per-writer gate: its approved budget admits the correction directly (TR-027).
+  const automaticCorrection=workflow.state.state==='REWORK'&&!workflow.requiresLocalWriterConfirmation
+    &&workflow.state.counters.reworkAttempts<spec.retryPolicy.maxReworkAttempts;
+  if(workflow.state.state==='READY'||workflow.state.state==='TESTING'||automaticCorrection){
+    if(workflow.state.state!=='TESTING'){
     if(workflow.requiresLocalWriterConfirmation&&(workflow.humanGateStatus()?.status!=='CONSUMED'||ctx.autonomy&&workflow.policyWriterReauthorizationRequired()||workflow.state.runtimeBindingRef)){
       const request=openWorkflowGate(workflow,ctx,'beforeImplementation'),receipt=await presentWorkflowGate(ctx,workflow,request);
       if(!receipt)return {outcome:'NOT_CONFIRMED',taskId:spec.taskId};
@@ -1105,7 +1128,7 @@ export async function continueProductionWorkflow(workflow:CentralOrchestrator,ct
     const validation=await withProgress(ctx.ui,()=>validationActivity,()=>workflow.validateApprovedAsync(workflow.state.revision,{onProgress:event=>{validationActivity=`Status: Checking ${event.description??"the approved result"} — ${Math.floor(event.elapsedMs/1000)} s`}}),"Running the approved checks");
     if(validation.decision==='BLOCKED'){
       const failed=validation.value?.find(value=>value.status==='FAILED');
-      if(!failed||!spec.humanGates.beforeImplementation){
+      if(!failed){
         ctx.ui.notify("Verification failed or evidence is incomplete. Open Checks in task status; no correction has started.",'warning');
         return {outcome:'BLOCKED',taskId:spec.taskId};
       }
@@ -1115,12 +1138,13 @@ export async function continueProductionWorkflow(workflow:CentralOrchestrator,ct
       {dispatchOutcome:'KNOWN_FAILED',transientInfrastructure:false,writerTerminal:true,workspaceSafe:true,sameProtocol:true,
         concreteHumanResolution:false,duplicateEscalation:false},workflow.state.revision);
       if(routed.decision!=='REWORK_REQUIRED'){
-        const ended=['FAILED','COMPLETED'].includes(workflow.state.state);
-        ctx.ui.notify(`Verification failed and no correction attempt remains within the task's limits. ${ended?"The task has ended; the candidate, logs and evidence are preserved.":"Evidence is preserved."}\n\nWhat was learned:\n${workflow.debugDossier()}\n\nNext: start a new, smaller task from this evidence, or continue by hand in free mode. Nothing here was integrated.`,'warning');
+        ctx.ui.notify(exhaustedNotice(workflow,"Verification failed"),'warning');
         return {outcome:'BLOCKED',taskId:spec.taskId};
       }
-      ctx.ui.notify(`Verification failed. The observed events and the check output have been collected. ${ctx.autonomy?"Starting a minimal correction within the approved limits.":"A minimal correction requires a new authorization."}`,'warning');
+      const automatic=ctx.autonomy||!workflow.requiresLocalWriterConfirmation;
+      ctx.ui.notify(`Verification failed. The observed events and the check output have been collected. ${automatic?"Starting a minimal correction within the approved limits.":"A minimal correction requires a new authorization."}`,'warning');
       await investigateProductionFailure(workflow,ctx);
+      if(!workflow.requiresLocalWriterConfirmation)return continueProductionWorkflow(workflow,ctx);
       const request=openWorkflowGate(workflow,ctx,'beforeImplementation'),receipt=await presentWorkflowGate(ctx,workflow,request);
       if(!receipt)return {outcome:'NOT_CONFIRMED',taskId:spec.taskId};
       const decision=await acceptWorkflowGate(ctx,workflow,request,receipt);
@@ -1154,8 +1178,14 @@ export async function continueProductionWorkflow(workflow:CentralOrchestrator,ct
       return {outcome:'BLOCKED',taskId:spec.taskId};
     }
     if(reviewed.decision==='REWORK_REQUIRED'){
-      if(!spec.humanGates.beforeImplementation||workflow.state.counters.reworkAttempts>=spec.retryPolicy.maxReworkAttempts)
+      if(workflow.state.counters.reworkAttempts>=spec.retryPolicy.maxReworkAttempts){
+        ctx.ui.notify(exhaustedNotice(workflow,"The independent review asked for changes"),'warning');
         return {outcome:'REWORK_REQUIRED',taskId:spec.taskId};
+      }
+      if(!workflow.requiresLocalWriterConfirmation){
+        ctx.ui.notify("The independent review asked for changes. Starting a minimal correction within the approved limits.",'warning');
+        return continueProductionWorkflow(workflow,ctx);
+      }
       const request=openWorkflowGate(workflow,ctx,'beforeImplementation'),receipt=await presentWorkflowGate(ctx,workflow,request);
       if(!receipt)return {outcome:'NOT_CONFIRMED',taskId:spec.taskId};
       const decision=await acceptWorkflowGate(ctx,workflow,request,receipt);
@@ -1174,5 +1204,14 @@ export async function continueProductionWorkflow(workflow:CentralOrchestrator,ct
   }
     workflow.complete(workflow.state.revision);
     await freezeProductionCandidate(ctx,spec.taskId);
-    ctx.ui.notify(renderProductionStatus(ctx,workflow),'info');return {outcome:'COMPLETED',taskId:spec.taskId};
+    ctx.ui.notify(completionNotice(ctx,workflow),'info');return {outcome:'COMPLETED',taskId:spec.taskId};
 }
+function completionNotice(ctx:ProductionCommandContext,workflow:CentralOrchestrator):string{
+  let card='';
+  try{card=resultCard({spec:workflow.spec,state:workflow.state,records:workflow.context().records,changedFiles:workflow.candidateCapture?.changedFiles??[],autonomous:!!ctx.autonomy})+'\n\n'}catch{}
+  return card+renderProductionStatus(ctx,workflow);
+}
+const exhaustedNotice=(workflow:CentralOrchestrator,what:string)=>{
+  const ended=['FAILED','COMPLETED'].includes(workflow.state.state);
+  return `${what} and no correction attempt remains within the task's limits. ${ended?"The task has ended; the candidate, logs and evidence are preserved.":"Evidence is preserved."}\n\nWhat was learned:\n${workflow.debugDossier()}\n\nNext: start a new, smaller task from this evidence, or continue by hand in free mode. Nothing here was integrated.`;
+};

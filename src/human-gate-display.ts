@@ -102,7 +102,7 @@ export function humanGateDisplay(request:HumanGateRequest,choice:HumanDecisionCh
             ?validationDescriptions([item],d.affectedAcceptanceCriteria?.[sign==='+'?'proposed':'old']??[],sign==='+'?d.proposedRequirements??[]:d.oldRequirements??[]).join('; ')
             :text(typeof item==='string'?item:item.text)}`);
       }
-      const authorityLabels:Record<string,string>={STRONG_CONFINEMENT_RELAXED:"Strong confinement no longer required",OBJECTIVE_CHANGED:"Objective changed",INPUT_SOURCE_CHANGED:"Task sources changed"};
+      const authorityLabels:Record<string,string>={RIGOUR_CHANGED:"Rigour level changed",STRONG_CONFINEMENT_RELAXED:"Strong confinement no longer required",OBJECTIVE_CHANGED:"Objective changed",INPUT_SOURCE_CHANGED:"Task sources changed"};
       for(const change of d.authorityChanges??[]){
         if(authorityLabels[change])changes.push(`! ${authorityLabels[change]}`);
         if(change.startsWith('HUMAN_GATE_DISABLED:'))changes.push(`! Human confirmation disabled: ${HUMAN_GATE_TITLES[change.split(':')[1] as ImplementedHumanGate]}`);

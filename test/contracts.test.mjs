@@ -50,7 +50,7 @@ test('P4-001 — all DATA/AUX structures, required fields, closed nested records
   const f=fixtures(api);
   assert.equal(Object.keys(f).length,38);
   const optional={InputSource:['inline','path'],DecisionRecord:['humanGateId'],RunRecord:['runId','childSessionId','terminalProofRef','dispatchProofRef','resultRef'],
-    Escalation:['oracleAttemptId','resultRef','decisionId'],HumanDecisionEvidence:['answer'],TaskSpec:['sourceApprovalGateId'],
+    Escalation:['oracleAttemptId','resultRef','decisionId'],HumanDecisionEvidence:['answer'],TaskSpec:['sourceApprovalGateId','rigour'],
     AssignmentEnvelope:['baseCommit','candidateDigest','candidateGeneration'],DeveloperResult:['blockedReason'],
     WorkflowState:['baselineRef','baselineCommit','candidate','pendingGateId','blockedReason','terminalReason'],
     ValidationResult:['startedAt','endedAt','exitCode','durationMs','logRef','processProofRef','postCandidateDigest'],
@@ -60,7 +60,7 @@ test('P4-001 — all DATA/AUX structures, required fields, closed nested records
   // are tested separately by the semantic groups below.
   const extras={InputSource:{path:'/source'},DecisionRecord:{humanGateId:'gate'},RunRecord:{resultRef:'result'},
     Escalation:{oracleAttemptId:'attempt',resultRef:'advice',decisionId:'decision'},HumanDecisionEvidence:{answer:'answer'},
-    TaskSpec:{sourceApprovalGateId:'gate'},AssignmentEnvelope:{candidateDigest:H,candidateGeneration:1},DeveloperResult:{blockedReason:'blocked'},
+    TaskSpec:{sourceApprovalGateId:'gate',rigour:'STANDARD'},AssignmentEnvelope:{candidateDigest:H,candidateGeneration:1},DeveloperResult:{blockedReason:'blocked'},
     WorkflowState:{baselineRef:'HEAD',baselineCommit:GIT,candidate:f.Candidate,pendingGateId:'gate',blockedReason:'blocked',terminalReason:'terminal'},
     ValidationResult:{durationMs:0},HumanGate:{proposedSpecHash:H,candidateDigest:H,candidateGeneration:1,decidedAt:TIME,humanDecisionRef:'decision',consumedEventId:'event',invalidationReason:'invalid'},
     TransitionEvent:{transitionId:'TR-001',recordType:'SPEC_SNAPSHOT',sourceState:'PENDING',previousRevision:0,previousEventHash:H}};

@@ -26,7 +26,13 @@ Il sistema propone, l’utente corregge e autorizza. La TUI non decide scope, va
 
 # Quante volte devo intervenire?
 
-Puoi scegliere **Supervised mode**, con conferme nei normali punti di controllo, oppure **Controlled autonomy**. Questa seconda modalità viene attivata soltanto con una tua scelta esplicita e una conferma del piano insieme ai suoi limiti.
+In modalità supervisionata il **livello di rigore** di ogni task stabilisce quante volte confermi. L'host propone il livello più basso consentito dal rischio; puoi alzarlo, mai abbassarlo:
+
+- **Rapido** (fino a tre file, nessun percorso sensibile, almeno una verifica automatica): due conferme, per creare e avviare il task e per accettare il risultato. Sviluppo, osservazione dei fallimenti e fino a due correzioni procedono senza altre domande.
+- **Standard**: una conferma prima che il Developer scriva, prima di ogni correzione e per accettare il risultato.
+- **Rigoroso** (percorsi sensibili con un test di regressione): come Standard. Un test di regressione deve fallire sulla versione di partenza e passare sul risultato, e Pi resta in sola lettura finché il task è aperto.
+
+La modalità rigida e Paperclip non offrono mai il livello Rapido. In alternativa puoi scegliere **Controlled autonomy**. Questa seconda modalità viene attivata soltanto con una tua scelta esplicita e una conferma del piano insieme ai suoi limiti.
 
 In Autonomia controllata, dopo aver approvato il piano pi-controlled-dev può sviluppare, verificare, correggere entro i budget e integrare progressivamente i task previsti senza richiedere una conferma ad ogni passaggio. Restano Scout, protezioni dei percorsi, test e review indipendente. Al termine viene eseguita la verifica finale della baseline integrata.
 
@@ -371,7 +377,7 @@ Il wizard mostra un passaggio alla volta, con avanzamento da 1/5 a 5/5:
 2. **Scope:** controlla i file esatti proposti, compresi quelli nuovi da creare. Una directory nel piano indica un ambito progettuale; nel task lo Scout deve elencare i singoli file necessari. Modifica permette di inserire fino a 4.096 percorsi relativi, uno per riga, entro la capacità del risultato. Non usare percorsi esterni, `..`, `.git` o caratteri jolly.
 3. **Criteri:** correggi i risultati verificabili, uno per riga.
 4. **Checks:** leggi la proposta. Usa Chiedi una correzione allo Scout per descrivere una verifica diversa, senza scrivere programmi o comandi.
-5. **Riepilogo:** controlla tutti i dati, torna a uno dei campi oppure scegli Crea l’attività. Segue una conferma separata nel pannello di Pi.
+5. **Riepilogo:** controlla tutti i dati, torna a uno dei campi oppure scegli Crea l’attività. Poi scegli il livello di rigore (quello proposto è il primo, con il motivo) e leggi la conferma nel pannello di Pi: mostra il livello e il budget di correzioni, e confermando il task viene creato e avviato.
 
 Avanti e Indietro conservano tutti i valori. Modifica riapre il campo con il testo già inserito. Esc nell’editor mantiene il valore precedente; Esc nel navigatore propone l’annullamento della preparazione. Puoi rifiutare l’annullamento e continuare. La bozza è locale alla sessione e viene scartata quando annulli o chiudi Pi.
 
@@ -381,7 +387,7 @@ Durante lo Scout puoi premere Esc: viene richiesto lo stop, si attende l’esito
 
 Le verifiche possibili comprendono contenuto esatto, test esistenti osservati nel repository (npm, pytest, Cargo, Maven, Gradle, Make) e review indipendente. L’host usa ricette fisse; non esegue testo naturale come codice. Il controllo delle differenze è sempre incluso, ma da solo non prova la correttezza del risultato. I test del repository eseguono codice nella candidata: controlla la proposta prima di autorizzare.
 
-Il package costruisce e valida la configurazione interna e la salva nell'archivio del progetto soltanto dopo la conferma: nel profilo Pi per i progetti precedenti, oppure nella cartella del progetto dopo lo spostamento descritto in **Conservare il progetto nella sua cartella**. Non devi scrivere JavaScript, shell, argv, comandi di test o JSON. La creazione non sostituisce i gate per implementazione e completamento. Non è previsto un editor pubblico dopo il congelamento del TaskSpec.
+Il livello è registrato nel task, insieme alle regole di conferma corrispondenti, e incluso nel suo hash. Un task Rigoroso senza verifica di regressione, o Rapido senza verifica automatica, viene rifiutato. Il package costruisce e valida la configurazione interna e la salva nell'archivio del progetto soltanto dopo la conferma: nel profilo Pi per i progetti precedenti, oppure nella cartella del progetto dopo lo spostamento descritto in **Conservare il progetto nella sua cartella**. Non devi scrivere JavaScript, shell, argv, comandi di test o JSON. La creazione non sostituisce i gate per implementazione e completamento. Non è previsto un editor pubblico dopo il congelamento del TaskSpec.
 
 Un task ancora attivo, incompleto o già preparato impedisce di crearne un secondo nello stesso progetto.
 
@@ -399,7 +405,7 @@ Usa:
 /controlled-dev run
 ```
 
-Il package trova il task del progetto corrente, verifica l'ambiente e acquisisce il controllo esclusivo necessario. Scout analizza il progetto. Prima che Developer possa scrivere nella copia separata, viene richiesta la conferma prevista dal percorso guidato.
+La creazione avvia il task. `run` serve per un task preparato ma non ancora avviato, per esempio dopo aver installato pi-subagents. Il package trova il task del progetto corrente, verifica l'ambiente e acquisisce il controllo esclusivo necessario. Scout analizza il progetto. Nei task Standard e Rigorosi, prima che Developer possa scrivere nella copia separata viene richiesta la conferma prevista dal percorso guidato; nei task Rapidi la copre la conferma di creazione.
 
 Non lanciare `run` una seconda volta per cercare di riprendere un task interrotto. Usa i comandi di recupero descritti più avanti.
 
@@ -423,7 +429,7 @@ Gli esempi seguenti illustrano il significato dei dialoghi; il testo concreto di
 
 Esempio: «Il lavoro riguarda README.md. Developer lavorerà su una copia separata. Vuoi autorizzare l'implementazione?»
 
-Controlla obiettivo, percorsi e verifiche. Non approvare se i confini sono più ampi del necessario.
+Controlla obiettivo, percorsi e verifiche. Non approvare se i confini sono più ampi del necessario. Nei task Rapidi questa conferma non compare: la conferma di creazione copre l'implementazione e le correzioni entro il budget.
 
 ## Autorizzare un'estensione dei percorsi
 
@@ -489,9 +495,9 @@ Se una verifica non passa, il package registra il risultato del processo e, quan
 
 In **Checks** trovi il risultato, le osservazioni, le ipotesi prudenti e le informazioni ancora mancanti. **Activity** indica quando l'evidenza è stata raccolta. I riferimenti ai log e agli artifact sono nei **Technical details**. Una spiegazione non trasforma un test fallito in un test superato.
 
-Prima della correzione, il package può svolgere un'**indagine di debug**: un Observer in sola lettura propone tracce temporanee, l'host le inserisce in copie usa e getta della candidata, esegue la stessa verifica approvata e riporta valori e output osservati, per un massimo di tre giri. La candidata e il progetto non vengono mai modificati e non si consuma alcun tentativo di correzione. Il dialogo di correzione mostra l'esito e il Developer lo riceve. `/controlled-dev diagnose` svolge la stessa indagine su copie del progetto, senza task, per un comando che confermi.
+Prima della correzione, il package può svolgere un'**indagine di debug**: un Observer in sola lettura propone tracce temporanee, l'host le inserisce in copie usa e getta della candidata, esegue la stessa verifica approvata e riporta valori e output osservati, per un massimo di tre giri. La candidata e il progetto non vengono mai modificati e non si consuma alcun tentativo di correzione, quindi l'indagine parte senza una conferma propria, entro il budget di osservazioni mostrato alla creazione. Il dialogo di correzione mostra l'esito e il Developer lo riceve. `/controlled-dev diagnose` svolge la stessa indagine su copie del progetto, senza task, per un comando che confermi.
 
-Quando è disponibile un tentativo di correzione, il package chiede nuovamente la tua autorizzazione prima di affidarlo al Developer. Il Developer riceve le prove osservate dall'host: la sequenza completa degli eventi con valori e metriche, l'output della verifica con i segreti oscurati e l'indicazione se il fallimento è uguale o diverso dal tentativo precedente sulla stessa verifica. Il dialogo di autorizzazione mostra solo un riepilogo. Il Developer può aggiungere tracce o contatori temporanei soltanto nella copia candidata e nei file ammessi dallo scope. Le tracce usate solo per la diagnosi devono sparire dal risultato finale; una modifica di logging destinata a restare nel prodotto va invece valutata come cambiamento ordinario. Se servono altri file, il normale controllo di estensione dello scope resta obbligatorio.
+Quando è disponibile un tentativo di correzione, nei task Standard e Rigorosi il package chiede nuovamente la tua autorizzazione prima di affidarlo al Developer; nei task Rapidi la correzione parte entro il budget approvato alla creazione. Il Developer riceve le prove osservate dall'host: la sequenza completa degli eventi con valori e metriche, l'output della verifica con i segreti oscurati e l'indicazione se il fallimento è uguale o diverso dal tentativo precedente sulla stessa verifica. Il dialogo di autorizzazione mostra solo un riepilogo. Il Developer può aggiungere tracce o contatori temporanei soltanto nella copia candidata e nei file ammessi dallo scope. Le tracce usate solo per la diagnosi devono sparire dal risultato finale; una modifica di logging destinata a restare nel prodotto va invece valutata come cambiamento ordinario. Se servono altri file, il normale controllo di estensione dello scope resta obbligatorio.
 
 Dopo la correzione il package esegue **la stessa verifica**, conserva le evidenze prima e dopo e mostra al Reviewer il confronto tra esito, eventi e metriche disponibili. Il Reviewer controlla anche la modifica effettiva e che la verifica non sia stata aggirata. Il ciclo usa il limite di rework già previsto: non riparte all'infinito. Se l'esecuzione o l'evidenza è incompleta, l'esito resta incerto e il completamento viene bloccato. Non devi scrivere JSONL, codice o comandi di test per avviare questa diagnosi.
 
@@ -520,6 +526,8 @@ Quando un task raggiunge **COMPLETED**:
 - l’integrazione nel progetto richiede una decisione separata.
 
 Questo non è una garanzia di assenza di qualsiasi bug. È il completamento del lavoro rispetto ai confini e alle verifiche concordati. Scegli criteri e test adeguati all'importanza del progetto.
+
+Al completamento una **scheda del risultato** riassume cosa è cambiato, come è stato verificato (regressione provata, test superati, contenuto esatto controllato o solo revisione), quante correzioni sono state usate, i rischi residui e il passo successivo. La riga sulla verifica deriva dalle verifiche registrate per la versione finale: il solo controllo di formattazione conta come sola revisione, e una verifica senza esito positivo risulta non verificata.
 
 # Integrare il risultato nel progetto
 

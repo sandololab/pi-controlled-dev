@@ -145,3 +145,24 @@ test('P17 blocked review reports current host checks without counting stale or i
   records[1]={...records[1],value:f.ValidationResult};state.invalidEvidenceIds=['validation'];
   assert.match(renderProductionStatus({},view),/0 passed out of 1 planned/);
 });
+test('creation proposes a rigour level, shows its budget in the confirmation and binds it in the spec',async t=>{
+  const contentPropose=async objective=>({...await propose(objective),validations:[{kind:'CONTENT',description:'Riga esatta',paths:['README.md'],expectedLines:['Demo','Nuova riga']}]});
+  const quick=setup(t),levels=[];quick.ctx.ui.select=async(title,options)=>{if(title.startsWith("How carefully"))levels.push(options);return options[0]};
+  await createProductionTask(quick.ctx,contentPropose);
+  assert.equal(levels.length,1);assert.match(levels[0][0],/^Quick \(proposed\) — /);assert.match(levels[0][1],/^Standard — /);
+  const [title,message]=quick.confirmations.find(([title])=>title==="Create the task?");assert.ok(title);
+  assert.match(message,/Level: Quick \(proposed\)\nYou confirm twice/);assert.match(message,/Budget: up to 2 corrections/);
+  assert.match(message,/created and started\. The Developer works in an isolated copy without asking again/);
+  const quickSpec=readProductionTaskInput(quick.ctx).spec;
+  assert.equal(quickSpec.rigour,'QUICK');assert.equal(quickSpec.humanGates.beforeImplementation,false);assert.equal(quickSpec.humanGates.beforeCompletion,true);
+  assert.match(quickSpec.plan.inline,/Rigour level: Quick/);assert.match(quick.notifications.at(-1),/^Task prepared \(Quick\)/);
+  const raised=setup(t);raised.ctx.ui.select=async(title,options)=>title.startsWith("How carefully")?options[1]:options[0];
+  await createProductionTask(raised.ctx,contentPropose);
+  const raisedSpec=readProductionTaskInput(raised.ctx).spec;assert.equal(raisedSpec.rigour,'STANDARD');assert.equal(raisedSpec.humanGates.beforeImplementation,true);
+  assert.match(raised.confirmations.find(([title])=>title==="Create the task?")[1],/Level: Standard\n.*Proposed: Quick\./s);
+  const floored=setup(t);floored.ctx.ui.select=async(title,options)=>{assert.ok(!title.startsWith("How carefully"),'one level only: no choice to show');return options[0]};
+  await createProductionTask({...floored.ctx,rigourFloor:'STANDARD'},contentPropose);
+  assert.equal(readProductionTaskInput(floored.ctx).spec.rigour,'STANDARD');
+  const cancelled=setup(t);cancelled.ctx.ui.select=async(title,options)=>title.startsWith("How carefully")?undefined:options[0];
+  assert.equal(await createProductionTask(cancelled.ctx,contentPropose),undefined);assert.ok(!cancelled.confirmations.some(([title])=>title==="Create the task?"));
+});

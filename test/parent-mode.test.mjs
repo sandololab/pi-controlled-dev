@@ -168,3 +168,16 @@ test('direct changes are described by tool and target, bounded and without newli
   assert.match(modeSummary('strict', []), /No direct changes/);
   assert.doesNotMatch(modeSummary('strict', []), /Other modes/);
 });
+
+test('a Rigorous task keeps the conversation model read-only from creation to its end', () => {
+  const { rigorousTaskOpen } = extensionModule;
+  const task = (rigour, state, beforeImplementation = true) => ({ spec: { rigour, humanGates: { beforeImplementation } }, state: { state } });
+  assert.equal(rigorousTaskOpen(undefined), false);
+  assert.equal(rigorousTaskOpen(task('RIGOROUS', 'READY')), true);
+  assert.equal(rigorousTaskOpen(task('RIGOROUS', 'AWAITING_HUMAN')), true);
+  assert.equal(rigorousTaskOpen(task('RIGOROUS', 'COMPLETED')), false);
+  assert.equal(rigorousTaskOpen(task('RIGOROUS', 'FAILED')), false);
+  assert.equal(rigorousTaskOpen(task('STANDARD', 'READY')), false);
+  assert.equal(rigorousTaskOpen(task(undefined, 'READY')), false, 'tasks created before levels stay Standard');
+  assert.equal(rigorousTaskOpen(task('QUICK', 'READY', false)), false);
+});

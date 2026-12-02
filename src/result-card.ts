@@ -6,6 +6,8 @@
 import type { ContextRecord, DeveloperResult, ReviewResult, TaskSpec, ValidationResult, WorkflowState } from './contracts.js';
 import { checkKind, rigourOf, RIGOUR_LABELS } from './rigour.js';
 import type { CheckKind } from './rigour.js';
+/** Task-store pointer to a memory proposal an agent made during the task. */
+export const MEMORY_PROPOSAL_REFERENCE_MEDIA='application/vnd.pi-controlled-dev.memory-proposal-reference+json';
 
 export type VerificationStrength='REGRESSION_PROVEN'|'TESTS_PASSED'|'CONTENT_CHECKED'|'REVIEW_ONLY'|'UNVERIFIED';
 export const VERIFICATION_TEXT:Readonly<Record<VerificationStrength,string>>=Object.freeze({
@@ -45,6 +47,7 @@ export function resultCard(input:ResultCardInput):string {
   const failedChecks=input.records.filter(r=>r.kind==='ValidationResult'&&input.state.validations.includes(r.id)&&r.value.status!=='PASSED').length;
   const used=input.state.counters.reworkAttempts,budget=input.spec.retryPolicy.maxReworkAttempts;
   const risks=[...(developer?.residualRisks??[]),...(review?.residualRisks??[])].map(r=>r.text);
+  const proposals=input.records.filter(r=>r.kind==='ArtifactRef'&&r.value.mediaType===MEMORY_PROPOSAL_REFERENCE_MEDIA).length;
   return ["Result",
     `Level: ${RIGOUR_LABELS[rigourOf(input.spec)]}`,
     "What changed:",...files,
@@ -52,6 +55,7 @@ export function resultCard(input:ResultCardInput):string {
     `  Independent review: ${review?.verdict==='PASS'?"passed":review?.verdict?.toLowerCase()??"not recorded"}.`,
     `Corrections: ${used} of ${budget} used${failedChecks?`; ${failedChecks} failed check${failedChecks===1?'':'s'} along the way, kept in the evidence`:''}.`,
     "Residual risks:",...(risks.length?[...risks.slice(0,5).map(r=>`  - ${r}`),...(risks.length>5?[`  and ${risks.length-5} more in the task status`]:[])]:["  None reported"]),
+    ...(proposals?[`Memory: ${proposals} proposal${proposals===1?'':'s'} from this task wait${proposals===1?'s':''} for your decision in /controlled-dev memory. None is followed until you accept it.`]:[]),
     input.autonomous?"Next: integration follows the approved autonomy policy."
       :"Next: integrate it with /controlled-dev integrate, or leave it aside. The project is unchanged until you integrate."].join('\n');
 }

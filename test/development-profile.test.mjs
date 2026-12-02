@@ -31,6 +31,6 @@ test('wrapper uses the same command and session boundary; separate profiles shar
     const commands=[],hooks=[],active=[];
     createControlledDevExtension({schemaVersion:1,id,common:['Installed domain methodology']})({events:{on(){return()=>{}},emit(){}},registerCommand(name){commands.push(name)},on(name,fn){hooks.push([name,fn]);return()=>{}},getAllTools:()=>[],setActiveTools:names=>active.push(names)});
     assert.deepEqual(commands,['controlled-dev']);assert.ok(hooks.some(([name])=>name==='input'));
-    assert.deepEqual(hooks.find(([name])=>name==='tool_call')[1]({toolName:'bash'}),{block:true,reason:'PARENT_MUTATION_ISOLATION: only builtin read-only tools (read, grep, find, ls) are permitted'});
+    assert.deepEqual(hooks.find(([name])=>name==='tool_call')[1]({toolName:'bash'}),{block:true,reason:'PARENT_MUTATION_ISOLATION: only builtin read-only tools (read, grep, find, ls) and controlled_dev_memory are permitted'});
   }
 });

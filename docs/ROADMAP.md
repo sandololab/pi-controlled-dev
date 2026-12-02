@@ -166,7 +166,32 @@ measure with the benchmark).
 - Assisted lesson selection with the reason recorded; initial import of
   existing ADRs and documents as proposals.
 
-**Exit:** fewer repeated mistakes on the benchmark's `repeat` tasks.
+Status:
+
+- [x] **Query tool.** `controlled_dev_memory` searches current records by words
+      and paths, and proposals only on request, marked as not rules. It is
+      read-only and allowed in every mode, strict included, only when Pi reports
+      it was registered from this package's directory.
+- [x] **Memory in context.** Accepted decisions, active conventions and
+      constraints are a bounded section of the conversation model's context in
+      any Pi session in the project; lessons are searched, not injected.
+- [~] **`AGENTS.md` projection.** Generated as `Indexes/AGENTS.md` in the memory
+      notes, never in the repository: the package changes project files only
+      through integration (invariant 4). The person copies it if wanted.
+- [~] **One review inbox.** `/controlled-dev memory` lists proposals first and
+      counts them; the result card counts the proposals a task made. The single
+      Paperclip request belongs with the headless API (phase 5).
+- [x] **Reason recorded.** Optional, bound to the native confirmation payload,
+      shown in the notes.
+- [x] **Assisted lessons.** A correcting Developer may propose one lesson; the
+      host links it to the debug investigation, so it has evidence and can be
+      activated.
+- [~] **Initial import.** ADRs tracked in Git become proposals with source
+      evidence. Other documents (conventions, contributing guides) are not
+      imported yet.
+
+**Exit:** fewer repeated mistakes on the benchmark's `repeat` tasks (to measure
+with the benchmark).
 
 ### Phase 5 — Headless API and Paperclip
 

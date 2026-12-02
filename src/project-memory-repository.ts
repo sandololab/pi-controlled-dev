@@ -19,6 +19,9 @@ interface MemoryIndex {readonly schemaVersion:1;readonly projectId:string;readon
   readonly records:readonly ArtifactRef[];readonly history:readonly ArtifactRef[];readonly confirmations:readonly ArtifactRef[]}
 export interface MemoryEntry {readonly record:ProjectMemoryRecord;readonly ref:ArtifactRef;readonly staleEvidence:readonly string[]}
 export interface ProjectMemoryOptions {readonly create?:boolean;readonly manager?:LockManager;readonly workspaceLock?:LockHandle;readonly now?:()=>string}
+/** A recorded human decision on a memory record, with the reason given, if any. */
+export interface MemoryDecision {readonly revision:number;readonly status:MemoryStatus;readonly decidedAt:string;readonly reason?:string}
+export const MEMORY_REASON_LIMIT=1000;
 interface Mutation {readonly base:ArtifactRef|undefined;readonly changes:readonly ProjectMemoryRecord[]}
 
 /** A host-owned record namespace over DurableStore, not a task engine. The one index is a current snapshot;
@@ -93,6 +96,19 @@ export class ProjectMemoryRepository {
     }
     return freezeMemory(records.map(e=>({...e,staleEvidence:this.staleEvidence(e.record)})).sort((a,b)=>a.record.recordId.localeCompare(b.record.recordId)));
   }
+  /** Human decisions on one record, oldest first, from committed native receipts. */
+  decisions(recordId:string):readonly MemoryDecision[]{
+    const decisions:MemoryDecision[]=[];
+    for(const confirmation of this.#index().value.confirmations){
+      const packet=parseJson(this.store.read(confirmation),135168) as any;
+      const verified=readTrustedConfirmationEvidence(this.store,confirmation,packet.request),payload=verified.request.payload as any;
+      if(verified.receipt.purpose!=='project-memory-approval'||payload?.projectId!==this.projectId||!Array.isArray(payload.changes))continue;
+      const change=payload.changes.find((r:any)=>r?.recordId===recordId);
+      if(change)decisions.push(Object.freeze({revision:change.revision,status:change.status,decidedAt:verified.receipt.confirmedAt,
+        ...(typeof payload.reason==='string'?{reason:payload.reason}:{})}));
+    }
+    return Object.freeze(decisions.sort((a,b)=>a.revision-b.revision));
+  }
   history(recordId:string):readonly ProjectMemoryRecord[]{
     return freezeMemory(this.#index().value.history.map(r=>this.#record(r)).filter(r=>r.recordId===recordId).sort((a,b)=>a.revision-b.revision));
   }
@@ -124,7 +140,8 @@ export class ProjectMemoryRepository {
     return validateMemoryRecord({...value,contentDigest:recordDigest(value)});
   }
   /** Prepare exact changes before UI. Supersession binds both sides in one payload and one snapshot. */
-  prepareDecision(recordId:string,target:MemoryStatus,supersedes?:string):TrustedConfirmationRequest{
+  prepareDecision(recordId:string,target:MemoryStatus,supersedes?:string,reason?:string):TrustedConfirmationRequest{
+    const why=reason?.replace(/\s+/g,' ').trim().slice(0,MEMORY_REASON_LIMIT)||undefined;
     const {ref}=this.#index(),entries=this.entries(),record=entries.find(e=>e.record.recordId===recordId)?.record;
     if(!record)memoryError('PROJECT_MEMORY_NOT_FOUND');
     const allowed:Readonly<Record<string,readonly MemoryStatus[]>>={PROPOSED:record.recordKind==='software-adr'?['ACCEPTED','DEPRECATED']:['ACTIVE','RETIRED'],
@@ -138,11 +155,11 @@ export class ProjectMemoryRepository {
       changes.push(this.#next(previous,'SUPERSEDED',{supersededBy:[recordId]}));
     }
     changes.push(this.#next(record,target,supersedes?{supersedes:[supersedes]}:{}));
-    const payload={projectId:this.projectId,baseDigest:ref?.digest??'0'.repeat(64),changes};
+    const payload={projectId:this.projectId,baseDigest:ref?.digest??'0'.repeat(64),changes,...(why?{reason:why}:{})};
     const content=changes.map(r=>`${r.title}\nRequested status: ${r.status}\nScope: ${r.scope.kind==='repository'?"entire repository":r.scope.path}\n${memoryPresentation(r)}\nEvidence: ${r.evidenceRefs.map(e=>`${e.kind}: ${e.id} (${e.digest})`).join('; ')||"none"}\nRelationships: ${r.relatedTaskRefs.join(', ')||"no tasks"}; supersedes ${r.supersedes.join(', ')||"no memories"}; superseded by ${r.supersededBy.join(', ')||"no memories"}`).join('\n\n');
     const request=createTrustedConfirmationRequest({purpose:'project-memory-approval',subjectKind:'ProjectMemoryRecord',subjectId:recordId,
       subjectRevision:record.revision,action:'APPROVE',payload:payload as unknown as import('./contract-json.js').Json,
-      presentation:{title:`Confirm memory: ${record.title}?`,content:`This decision concerns the project's technical memory and does not authorize code or task changes. Check relevance, scope and evidence; for a lesson, also check when to load it and when it is no longer valid.\n\n${content}`}});
+      presentation:{title:`Confirm memory: ${record.title}?`,content:`This decision concerns the project's technical memory and does not authorize code or task changes. Check relevance, scope and evidence; for a lesson, also check when to load it and when it is no longer valid.\n\n${why?`Reason recorded with this decision: ${why}\n\n`:''}${content}`}});
     this.#pending.set(request,{base:ref,changes:freezeMemory(changes)});return request;
   }
   applyDecision(request:TrustedConfirmationRequest,receipt:TrustedConfirmationReceipt):readonly ProjectMemoryRecord[]{
@@ -158,8 +175,8 @@ export class ProjectMemoryRepository {
       this.#commit(ref,value,mutation.changes,approval);return mutation.changes;
     });
   }
-  async decide(ctx:HumanConfirmationChannel,recordId:string,target:MemoryStatus,supersedes?:string):Promise<readonly ProjectMemoryRecord[]|undefined>{
-    const request=this.prepareDecision(recordId,target,supersedes),receipt=await presentTrustedConfirmation(ctx,request);
+  async decide(ctx:HumanConfirmationChannel,recordId:string,target:MemoryStatus,supersedes?:string,reason?:string):Promise<readonly ProjectMemoryRecord[]|undefined>{
+    const request=this.prepareDecision(recordId,target,supersedes,reason),receipt=await presentTrustedConfirmation(ctx,request);
     if(!receipt){this.#pending.delete(request);return undefined}return this.applyDecision(request,receipt);
   }
   /** Evidence loss only removes applicability; it never promotes a lesson or changes an accepted ADR. */

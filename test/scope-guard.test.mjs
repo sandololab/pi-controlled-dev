@@ -11,6 +11,7 @@ installSourceLoader();
 const api=await loadContracts();
 const { ScopeGuard, ScopeGuardError }=await import('../src/scope-guard.ts');
 const { CentralOrchestrator }=await import('../src/orchestrator.ts');
+const { LockManager }=await import('../src/lock-manager.ts');
 const git=(cwd,args)=>execFileSync('git',['-C',cwd,...args],{encoding:'utf8'}).trim();
 function workspace(files={ 'allow.txt':'before\n','deny.txt':'deny\n','other.txt':'other\n' }){
   const parent=mkdtempSync(join(tmpdir(),'scope-guard-')),repo=join(parent,'repo'),work=join(parent,'work');mkdirSync(repo);
@@ -131,7 +132,7 @@ test('P11 real workflow — host inventory admits scope-pass through REVIEWING a
     const runners={scout:async a=>({result:{...envelope(a,'Scout'),observations:[],relevantFiles:[],risks:[],ambiguities:[],recommendedScope:task.scope},evidence:evidence(a)}),
       developer:async a=>{writeFileSync(join(ws.work,path),'after\n');return {result:{...envelope(a,'Developer'),summary:'done',changedFiles:['allow.txt'],commandsRun:[],tests:[],residualRisks:[]},evidence:evidence(a)}},
       reviewer:async(a,p)=>{const assessment={schemaVersion:1,status:'PASS',evidenceRefs:[p.validationResults[0].id],reason:'verified'};return {result:{...envelope(a,'Reviewer',[p.validationResults[0].id]),verdict:'PASS',reviewedTreeHash:a.candidateDigest,candidateGeneration:a.candidateGeneration,criteria:[{schemaVersion:1,criterionId:'criterion',assessment}],findings:[],scopeAssessment:assessment,testAssessment:assessment,actualChangesAssessment:assessment,residualRisks:[],validationResultIds:[p.validationResults[0].id]},evidence:evidence(a)}}};
-    const o=CentralOrchestrator.initialize(task,{ownerSessionId:'owner',runners,artifacts:[f.InputSource.snapshot,f.ArtifactRef],baselineRef:'HEAD',baselineCommit:ws.base,now:()=>TIME});
+    const o=CentralOrchestrator.initialize(task,{ownerSessionId:'owner',lockManager:new LockManager(ws.parent,'owner','scope-guard-test'),runners,artifacts:[f.InputSource.snapshot,f.ArtifactRef],baselineRef:'HEAD',baselineCommit:ws.base,now:()=>TIME});
     await o.analyze(0);o.ready(o.state.revision);let error;try{await o.implement(o.state.revision,ws.work)}catch(e){error=e}
     if(!error){o.testing(o.state.revision);const c=o.state.candidate,validation={...f.ValidationResult,specHash:task.specHash,candidateDigest:c.digest,candidateGeneration:c.generation,postCandidateDigest:c.digest};
       o.recordValidations([validation],[],o.state.revision);const capture=o.candidateCapture;await o.review(o.state.revision,{candidateManifest:capture.manifest,diff:capture.patch,changedFiles:capture.changedFiles,handoff:capture.handoff,residualRisks:[],evidenceRefs:[]});}

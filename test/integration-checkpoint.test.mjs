@@ -6,7 +6,7 @@ import {integratedFixture,integrate,Checkpoints,Promotion,inspect,channel,git,ap
 const model=await import('../src/integration-checkpoint.ts');
 const {STATES,TRANSITIONS}=await import('../src/state-machine.ts');
 test('Checkpoint — real P1/P2 promotions and exact integrated M2, rerun and dirty primary',async t=>{
-  const f=await integratedFixture({planning:true});assert.notEqual(f.m1,f.m2);
+  const f=await integratedFixture({t,planning:true});assert.notEqual(f.m1,f.m2);
   const d=f.checkpoints.propose(f.proposal,resolver);assert.equal(d.status,'DRAFT');
   await t.test('no global state or transition added',()=>{assert.equal(STATES.length,11);assert.equal(TRANSITIONS.length,43)});
   await t.test('draft cannot run',()=>assert.rejects(f.checkpoints.run(d.checkpointId,1),/CHECKPOINT_DEFINITION_NOT_APPROVED/));
@@ -42,7 +42,7 @@ test('Checkpoint — real P1/P2 promotions and exact integrated M2, rerun and di
   });
 
 });
-test('Checkpoint — COMPLETED P2 not integrated cannot claim M1 coverage',async()=>{const f=await integratedFixture({secondIntegrated:false}),d=f.checkpoints.propose(f.proposal,resolver);assert.throws(()=>f.checkpoints.prepareApproval(d.checkpointId,1),/CHECKPOINT_INPUT_NOT_IN_BASELINE/);assert.equal(f.checkpoints.runs().length,0);assert.equal(git(f.repo,'rev-parse','HEAD'),f.m1)});
+test('Checkpoint — COMPLETED P2 not integrated cannot claim M1 coverage',async t=>{const f=await integratedFixture({t,secondIntegrated:false}),d=f.checkpoints.propose(f.proposal,resolver);assert.throws(()=>f.checkpoints.prepareApproval(d.checkpointId,1),/CHECKPOINT_INPUT_NOT_IN_BASELINE/);assert.equal(f.checkpoints.runs().length,0);assert.equal(git(f.repo,'rev-parse','HEAD'),f.m1)});
 
 const {spawn,spawnSync}=await import('node:child_process');
 const {completedFixture}=await import('./candidate-promotion-fixture.mjs');
@@ -52,7 +52,7 @@ const {registerControlledReviewer,ControlledReviewerRunner}=await import('../src
 const {rebuildIntegrationCheckpointView}=await import('../src/human-repository.ts');
 const worker=(f,...args)=>spawnSync(process.execPath,['test/integration-checkpoint-worker.mjs',`checkpoint-${args[0]}`,f.data,f.repo,...args.slice(1)],{encoding:'utf8'});
 test('Checkpoint — real validation failure, immutable evidence, no rollback and exact approval revisions',async t=>{
-  const f=await integratedFixture(),head=git(f.repo,'rev-parse','HEAD'),bad={...f.proposal,validationPlan:[{kind:'CONTENT',description:'Un’interazione richiesta ma assente',paths:['file.txt'],expectedLines:['missing interaction','']}],scenarios:[]};
+  const f=await integratedFixture({t}),head=git(f.repo,'rev-parse','HEAD'),bad={...f.proposal,validationPlan:[{kind:'CONTENT',description:'Un’interazione richiesta ma assente',paths:['file.txt'],expectedLines:['missing interaction','']}],scenarios:[]};
   const d=f.checkpoints.propose(bad,resolver);await f.checkpoints.approve(channel(),d.checkpointId,1);
   await t.test('executed failed check gives FAIL with retained evidence and unchanged baseline',async()=>{const r=await f.checkpoints.run(d.checkpointId,1,undefined,checkpointReviewer());assert.equal(r.outcome,'FAIL',r.reason);assert.ok(r.evidenceRefs.length);assert.equal(git(f.repo,'rev-parse','HEAD'),head);assert.equal(git(f.repo,'status','--porcelain'),'');const runRef=f.checkpoints.store.readProjectIndex();assert.ok(runRef);assert.equal(f.checkpoints.status().status,'FAILED')});
   await t.test('human notes explain failure and are not authoritative',()=>{const files=rebuildIntegrationCheckpointView(f.checkpoints);assert.ok(files.includes('Project.md'));assert.ok(files.includes('Indexes/Integration Checkpoints.base'));
@@ -62,7 +62,7 @@ test('Checkpoint — real validation failure, immutable evidence, no rollback an
   await t.test('separate reload process preserves immutable FAIL and revision history',()=>{const p=worker(f,'reload');assert.equal(p.status,0,p.stderr+p.stdout);const state=JSON.parse(p.stdout);assert.equal(state.runs[0].outcome,'FAIL');assert.equal(state.definitions.length,3)});
 });
 test('Checkpoint — existing registered Reviewer, terminal proof, exact packet and fail-closed provider behavior',async t=>{
-  const f=await integratedFixture(),memory=await checkpointMemory(f);f.checkpoints=Checkpoints.open(f.data,f.repo,inspect,{memory});const d=f.checkpoints.propose(f.proposal,resolver);await f.checkpoints.approve(channel(),d.checkpointId,1);
+  const f=await integratedFixture({t}),memory=await checkpointMemory(f);f.checkpoints=Checkpoints.open(f.data,f.repo,inspect,{memory});const d=f.checkpoints.propose(f.proposal,resolver);await f.checkpoints.approve(channel(),d.checkpointId,1);
   const bus=new Bus(f.root),registration=registerControlledReviewer({events:bus},'checkpoint-rpc'),runner=new ControlledReviewerRunner(registration,bus,'owner');
   try{
     await t.test('production Reviewer API returns PASS bound to checkpoint packet and exact M2',async()=>{const r=await f.checkpoints.run(d.checkpointId,1,undefined,runner);assert.equal(r.outcome,'PASS',r.reason);assert.ok(r.reviewerDispatchRef);assert.ok(r.reviewerTerminalRef);assert.ok(r.reviewPacketRef);assert.equal(bus.packet.baseline.commit,f.m2);assert.equal(bus.packet.selectedTaskResults.length,2);assert.match(bus.task,/PACKAGE GUIDANCE/);assert.match(bus.task,/Checkpoint evidence review/);assert.equal(d.relevantMemoryRefs.length,4);const contexts=r.evidenceRefs.filter(ref=>ref.mediaType.includes('memory-context+json')).map(ref=>f.checkpoints.read(ref));assert.ok(contexts.every(c=>c.selected.length===4));assert.equal(new Set(contexts[0].selected.map(s=>s.record.recordKind)).size,4);const receipts=r.evidenceRefs.filter(ref=>ref.mediaType.includes('memory-context-receipt'));assert.ok(receipts.length);const currentIndex=memory.store.readProjectIndex();assert.ok(currentIndex);});
@@ -72,7 +72,7 @@ test('Checkpoint — existing registered Reviewer, terminal proof, exact packet 
   }finally{runner.dispose();registration.dispose()}
 });
 test('Checkpoint — actual crash/restart, partial evidence stages and competing processes',async t=>{
-  const f=await integratedFixture();
+  const f=await integratedFixture({t});
   for(const point of ['afterCreated','afterValidation','afterScenario','duringEvidencePersistence','beforeFinalOutcome'])await t.test(`crash ${point} remains incomplete until explicit BLOCKED recovery`,async()=>{
     const d=f.checkpoints.propose({...f.proposal,reviewRequired:false},resolver);await f.checkpoints.approve(channel(),d.checkpointId,1);
     const child=worker(f,'crash',d.checkpointId,'1',point);assert.equal(child.status,73,child.stdout+child.stderr);
@@ -96,8 +96,8 @@ test('Checkpoint — actual crash/restart, partial evidence stages and competing
     const recovery=worker(f,'recover',f.checkpoints.runs().at(-1).checkpointRunId);assert.equal(recovery.status,0,recovery.stdout+recovery.stderr);
   });
 });
-test('Checkpoint — real approved M3 during M2 read-only Reviewer keeps M2 PASS and current status STALE',async()=>{
-  const f=await integratedFixture();const {IntegrationPrimaryCanary}=await import('../src/integration-primary-canary.ts');const primaryCanary=new IntegrationPrimaryCanary(f.data,f.repo,inspect);await completedFixture({root:f.root,existingRepo:true,taskId:'P3',developerContent:'exports.a = () => 2;\nexports.b = () => 3;\nexports.c = () => 4;\n'});
+test('Checkpoint — real approved M3 during M2 read-only Reviewer keeps M2 PASS and current status STALE',async t=>{
+  const f=await integratedFixture({t});const {IntegrationPrimaryCanary}=await import('../src/integration-primary-canary.ts');const primaryCanary=new IntegrationPrimaryCanary(f.data,f.repo,inspect);await completedFixture({root:f.root,existingRepo:true,taskId:'P3',developerContent:'exports.a = () => 2;\nexports.b = () => 3;\nexports.c = () => 4;\n'});
   const d=f.checkpoints.propose(f.proposal,resolver);await f.checkpoints.approve(channel(),d.checkpointId,1);let promoted=false;
   const service=f.checkpoints,bus=new Bus(f.root),registration=registerControlledReviewer({events:bus},'checkpoint-advancing-target'),runner=new ControlledReviewerRunner(registration,bus,'owner');
   bus.mutate=()=>{if(!promoted){const p=spawnSync(process.execPath,['test/candidate-promotion-worker.mjs','promotion-approve',f.data,f.repo,'none','P3'],{encoding:'utf8'});assert.equal(p.status,0,p.stdout+p.stderr);promoted=true}};
@@ -111,8 +111,8 @@ test('Checkpoint — real approved M3 during M2 read-only Reviewer keeps M2 PASS
 });
 
 
-test('Checkpoint — scenario FAIL preserves real baseline and temporary output without automatic cleanup',async()=>{
-  const f=await integratedFixture();
+test('Checkpoint — scenario FAIL preserves real baseline and temporary output without automatic cleanup',async t=>{
+  const f=await integratedFixture({t});
   writeFileSync(join(f.repo,'integration.cjs'),"const fs=require('node:fs'),assert=require('node:assert/strict'),m=require('./file.txt');assert.equal(m.a()+m.b(),5);const p='.checkpoint-counter',n=fs.existsSync(p)?Number(fs.readFileSync(p,'utf8')):0;fs.writeFileSync(p,String(n+1));if(n)process.exit(1);\n");
   git(f.repo,'add','integration.cjs');git(f.repo,'commit','-qm','fixture repeat-sensitive integration scenario');const head=git(f.repo,'rev-parse','HEAD');
   const d=f.checkpoints.propose({...f.proposal,validationPlan:f.proposal.validationPlan.slice(0,1)},resolver);await f.checkpoints.approve(channel(),d.checkpointId,1);

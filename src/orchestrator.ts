@@ -37,8 +37,7 @@ import { requestHumanConfirmation } from './trusted-confirmation.js';
 import type { HumanConfirmationChannel, ConfirmationSource } from './trusted-confirmation.js';
 import { execFileSync } from 'node:child_process';
 import { inventoryHash, inventoryTree } from './controlled-agent-runtime.js';
-import { mkdtempSync, readdirSync, lstatSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, lstatSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { canonicalize, hashBytes, hashCanonical, hashContract, validateContract, validateStructure, validateScalar } from './contracts.js';
 import type { ArtifactRef, AssignmentEnvelope, Candidate, CandidateManifest, CommandSpec, ContextRecord, DecisionRecord, DeveloperResult, FailureRecord,
@@ -168,7 +167,7 @@ export interface CandidateGuard { capture(generation:number,terminalProof:string
 }
 export interface InitializeOptions {
   readonly ownerSessionId: string; readonly runners: RoleDispatchers; readonly artifacts?: readonly ArtifactRef[];
-  /** Production may provide a session-bound manager; otherwise a real isolated manager is used for in-memory tests. */
+  /** Session-bound lock manager. Required unless `store` is given, whose agent data folder then holds the locks. */
   readonly lockManager?:LockManager; readonly locks?:WorkflowLocks;
   /** Host opt-in; externally supplied artifact bytes must already exist in this store. */
   readonly store?: DurableStore;
@@ -331,8 +330,11 @@ export class CentralOrchestrator {
   #spec:TaskSpec; #specRecordId='spec'; #state:WorkflowState; #stateRecordId='state-r0'; #previousStateRecordId:string|undefined; #guard?:CandidateGuard; #capture?:ScopeCapture;
   private constructor(spec:TaskSpec,options:InitializeOptions,recovery?:RecoveryAuthority){
     this.#store=options.store;
-    this.#lockManager=options.lockManager??new LockManager(options.store?.agentDataRoot??mkdtempSync(join(tmpdir(),'controlled-dev-locks-')),
-      options.ownerSessionId,`runtime-${randomUUID()}`);
+    // Locks always live in a caller-owned folder: the store's agent data or an explicit manager.
+    // A private temporary folder would protect nothing and would outlive every orchestrator.
+    const lockRoot=options.lockManager?undefined:options.store?.agentDataRoot;
+    if(!options.lockManager&&!lockRoot)throw new OrchestratorError('ORCHESTRATOR_STATE_INVALID','LOCK_ROOT_REQUIRED');
+    this.#lockManager=options.lockManager??new LockManager(lockRoot!,options.ownerSessionId,`runtime-${randomUUID()}`);
     this.#locks=options.locks??this.#lockManager.acquire(spec.taskId,spec.scope.repoRoot);
     if(!this.#lockManager.verifyTaskLock(this.#locks.task)||!this.#lockManager.verifyWorkspaceLock(this.#locks.workspace))
       throw new OrchestratorError('ORCHESTRATOR_STATE_INVALID');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,writeFileSync,unlinkSync,existsSync,chmodSync,mkdirSync,mkdtempSync} from 'node:fs';
+import {readFileSync,writeFileSync,unlinkSync,existsSync,chmodSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs';
 import {join,dirname} from 'node:path';
 import {spawnSync,spawn} from 'node:child_process';
 import {tmpdir} from 'node:os';
@@ -15,13 +15,14 @@ const {showCandidatePromotion}=await import('../src/candidate-promotion-ui.ts');
 const {ProjectPlanningRepository:Planning}=await import('../src/project-planning-repository.ts');
 const {LockManager,withLockMutation}=await import('../src/lock-manager.ts');
 const {STATES,TRANSITIONS}=await import('../src/state-machine.ts');
+const tempRoot=(t,prefix)=>{const root=mkdtempSync(join(tmpdir(),prefix));t.after(()=>rmSync(root,{recursive:true,force:true}));return root};
 const lease=(f,fn,fault)=>Promotion.withLease(f.data,f.repo,inspect,fn,fault);
 const head=f=>git(f.repo,'rev-parse','HEAD');
 const clean=f=>assert.equal(git(f.repo,'status','--porcelain=v1','--untracked-files=all','--ignored'),'');
 const confirm=async(repo,p,action='APPROVE')=>{const q=repo.prepareDecision(p.proposalId,action),r=await presentTrustedConfirmation(channel(),q);return {q,r}};
 
 test('Promotion — real completed task, binding, exact commit, refusals and local integration',async t=>{
-  const f=await completedFixture(),base=head(f),candidate=f.binding.candidateCommit;
+  const f=await completedFixture({t}),base=head(f),candidate=f.binding.candidateCommit;
   await t.test('11 states and 43 transitions remain',()=>{assert.equal(STATES.length,11);assert.equal(TRANSITIONS.length,43)});
   await t.test('completion is not integration',()=>{assert.equal(f.state.state,'COMPLETED');assert.equal(head(f),base);assert.equal(f.promotion.status('task').baselineReady,false)});
   await t.test('stable host branch and external worktree',()=>{assert.equal(git(f.state.candidate.root,'symbolic-ref','HEAD'),f.binding.candidateRef);assert.ok(!f.state.candidate.root.startsWith(f.repo+'/'));assert.ok(readFileSync(join(f.state.candidate.root,'.git'),'utf8').startsWith('gitdir: '))});
@@ -59,7 +60,7 @@ test('Promotion — real completed task, binding, exact commit, refusals and loc
 });
 
 test('Promotion — advanced target, stale receipt, read-only review and exact new merge',async t=>{
-  const f=await completedFixture({branch:'feature/development'}),base=head(f);
+  const f=await completedFixture({t,branch:'feature/development'}),base=head(f);
   await lease(f,async repo=>{
     const old=await repo.prepare('task'),{q,r}=await confirm(repo,old);
     writeFileSync(join(f.repo,'compatible.txt'),'target feature\n');git(f.repo,'add','compatible.txt');git(f.repo,'commit','-qm','target advanced');const advanced=head(f);
@@ -73,24 +74,24 @@ test('Promotion — advanced target, stale receipt, read-only review and exact n
   });
 });
 
-test('Promotion — conflict retains target and offers no proposal',async()=>{
-  const f=await completedFixture();writeFileSync(join(f.repo,'file.txt'),'conflicting target\n');git(f.repo,'add','.');git(f.repo,'commit','-qm','conflict');const before=head(f);
+test('Promotion — conflict retains target and offers no proposal',async t=>{
+  const f=await completedFixture({t});writeFileSync(join(f.repo,'file.txt'),'conflicting target\n');git(f.repo,'add','.');git(f.repo,'commit','-qm','conflict');const before=head(f);
   await lease(f,async repo=>{await assert.rejects(repo.prepare('task',reviewerDouble),/MERGE_CONFLICT/);assert.equal(head(f),before);assert.equal(repo.status('task').proposal,undefined);assert.equal(repo.status('task').status,'CONFLICT');assert.equal(repo.observations().at(-1).code,'MERGE_CONFLICT');clean(f)});
 });
 
-test('Promotion — integrated validation failure has evidence, no fixes and no executable proposal',async()=>{
-  const f=await completedFixture({configure({spec}){spec.validationCommands[0]={...spec.validationCommands[0],argv:['-e',"const fs=require('fs');process.exit(fs.existsSync('incompatible.txt')?1:0)"]}}});
+test('Promotion — integrated validation failure has evidence, no fixes and no executable proposal',async t=>{
+  const f=await completedFixture({t,configure({spec}){spec.validationCommands[0]={...spec.validationCommands[0],argv:['-e',"const fs=require('fs');process.exit(fs.existsSync('incompatible.txt')?1:0)"]}}});
   writeFileSync(join(f.repo,'incompatible.txt'),'changes context');git(f.repo,'add','.');git(f.repo,'commit','-qm','incompatible but mergeable');const before=head(f);
   await lease(f,async repo=>{await assert.rejects(repo.prepare('task',reviewerDouble),/INTEGRATION_VALIDATION_FAILED/);assert.equal(head(f),before);const o=repo.observations().at(-1);assert.equal(o.code,'INTEGRATION_VALIDATION_FAILED');assert.ok(o.evidenceRefs.length);assert.equal(repo.status('task').proposal,undefined);assert.equal(readFileSync(join(f.state.candidate.root,'file.txt'),'utf8'),'after\n');clean(f)});
 });
 
-test('Promotion — no-op is baseline ready without an artificial merge',async()=>{
-  const f=await completedFixture({noChange:true});assert.equal(f.binding.candidateCommit,f.binding.baseCommit);assert.equal(f.promotion.status('task').status,'NOT_REQUIRED');assert.equal(f.promotion.status('task').baselineReady,true);
+test('Promotion — no-op is baseline ready without an artificial merge',async t=>{
+  const f=await completedFixture({t,noChange:true});assert.equal(f.binding.candidateCommit,f.binding.baseCommit);assert.equal(f.promotion.status('task').status,'NOT_REQUIRED');assert.equal(f.promotion.status('task').baselineReady,true);
   await lease(f,async repo=>{assert.equal(await repo.prepare('task'),undefined);assert.equal(repo.results().length,0);clean(f)});
 });
 
 test('Promotion — provable manual integration, cherry-pick ambiguity and retained branch',async t=>{
-  const f=await completedFixture(),before=head(f);
+  const f=await completedFixture({t}),before=head(f);
   git(f.repo,'cherry-pick','--no-commit',f.binding.candidateCommit);git(f.repo,'commit','-qm','copied candidate without its identity');
   await t.test('different commit with identical bytes does not prove identity',()=>{assert.notEqual(head(f),f.binding.candidateCommit);assert.equal(f.promotion.status('task').baselineReady,false)});
   git(f.repo,'merge','--no-ff','--no-edit',f.binding.candidateCommit);
@@ -102,8 +103,8 @@ test('Promotion — Git input validation rejects ref/option/path injection',asyn
   for(const ref of ['refs/heads/main','refs/heads/master','refs/heads/development','refs/heads/feature/lan'])assert.equal(localRef(ref),ref);
 });
 
-test('Promotion — hooks/signing policy and bounded host-only command surface',async()=>{
-  const root=mkdtempSync(join(tmpdir(),'promotion-hooks-')),repo=join(root,'repo'),data=join(root,'data');mkdirSync(repo);mkdirSync(data);git(repo,'init','-q','-b','main');git(repo,'config','user.name','Fixture');git(repo,'config','user.email','fixture@example.invalid');writeFileSync(join(repo,'file.txt'),'base');git(repo,'add','.');git(repo,'commit','-qm','base');
+test('Promotion — hooks/signing policy and bounded host-only command surface',async t=>{
+  const root=tempRoot(t,'promotion-hooks-'),repo=join(root,'repo'),data=join(root,'data');mkdirSync(repo);mkdirSync(data);git(repo,'init','-q','-b','main');git(repo,'config','user.name','Fixture');git(repo,'config','user.email','fixture@example.invalid');writeFileSync(join(repo,'file.txt'),'base');git(repo,'add','.');git(repo,'commit','-qm','base');
   const hook=join(repo,'.git','hooks','post-checkout'),marker=join(root,'hook-executed');writeFileSync(hook,`#!/bin/sh\ntouch '${marker}'\n`);chmodSync(hook,0o755);git(repo,'config','commit.gpgsign','true');git(repo,'config','merge.gpgsign','true');
   const config=readFileSync(join(repo,'.git','config'),'utf8'),g=new CandidateGit(repo,data),b=g.head(),ref='refs/heads/controlled-dev/safe',work=join(data,'candidate');g.addTaskWorktree(ref,b,work);writeFileSync(join(work,'file.txt'),'candidate');const c=g.candidateCommit(work,ref,b,workspaceManifest(work,b),'controlled-dev: complete safe');g.bindCandidate(ref,c,b);g.prepareMerge(join(data,'integration'),b,c,'controlled-dev: integrate safe');assert.equal(existsSync(marker),false);assert.equal(readFileSync(join(repo,'.git','config'),'utf8'),config);
   const source=join(data,'rework-source'),rework=join(data,'rework'),reworkRef='refs/heads/controlled-dev/rework-policy';g.addTaskWorktree(reworkRef,b,source);const guard=ScopeGuard.open({schemaVersion:1,repoRoot:repo,baseRef:'HEAD',allowedPaths:['file.txt'],deniedPaths:[],strongConfinementRequired:false},source,b);writeFileSync(join(source,'file.txt'),'reworked candidate');const captured=guard.capture(1,'fixture-terminal-proof'),prepared=guard.prepareRework(captured,rework);assert.equal(git(repo,'show','-s','--format=%an <%ae>',prepared.baseCommit),'Fixture <fixture@example.invalid>');assert.equal(existsSync(marker),false);assert.equal(readFileSync(join(repo,'.git','config'),'utf8'),config);
@@ -111,23 +112,23 @@ test('Promotion — hooks/signing policy and bounded host-only command surface',
   const code=readFileSync(new URL('../src/candidate-git.ts',import.meta.url),'utf8');assert.doesNotMatch(code,/\['(?:push|pull|fetch|remote|reset|rebase|cherry-pick)'/);assert.doesNotMatch(code,/execSync|shell:true/);assert.match(code,/GIT_COMMAND_NOT_ALLOWED/);
 });
 
-test('Promotion — exact Git commit includes binary, additions, deletions and executable mode, rejecting changed manifest',()=>{
-  const root=mkdtempSync(join(tmpdir(),'promotion-exact-')),repo=join(root,'repo'),data=join(root,'data');mkdirSync(repo);mkdirSync(data);git(repo,'init','-q','-b','development');git(repo,'config','user.name','Fixture');git(repo,'config','user.email','fixture@example.invalid');writeFileSync(join(repo,'keep.txt'),'baseline');writeFileSync(join(repo,'remove.txt'),'remove');git(repo,'add','.');git(repo,'commit','-qm','base');
+test('Promotion — exact Git commit includes binary, additions, deletions and executable mode, rejecting changed manifest',t=>{
+  const root=tempRoot(t,'promotion-exact-'),repo=join(root,'repo'),data=join(root,'data');mkdirSync(repo);mkdirSync(data);git(repo,'init','-q','-b','development');git(repo,'config','user.name','Fixture');git(repo,'config','user.email','fixture@example.invalid');writeFileSync(join(repo,'keep.txt'),'baseline');writeFileSync(join(repo,'remove.txt'),'remove');git(repo,'add','.');git(repo,'commit','-qm','base');
   const g=new CandidateGit(repo,data),base=g.head(),ref='refs/heads/controlled-dev/exact',work=join(data,'candidate');g.addTaskWorktree(ref,base,work);unlinkSync(join(work,'remove.txt'));writeFileSync(join(work,'new.bin'),new Uint8Array([0,255,1,17]));writeFileSync(join(work,'run.sh'),'#!/bin/sh\nexit 0\n');chmodSync(join(work,'run.sh'),0o755);const manifest=workspaceManifest(work,base);writeFileSync(join(work,'keep.txt'),'unexpected');assert.throws(()=>g.candidateCommit(work,ref,base,manifest,'exact'),/GIT_CANDIDATE_CHANGED/);assert.equal(g.refHead(ref),base);writeFileSync(join(work,'keep.txt'),'baseline');const commit=g.candidateCommit(work,ref,base,manifest,'exact');g.bindCandidate(ref,commit,base);
   assert.equal(api.hashCanonical(g.manifestAt(commit,base,join(data,'proof'))),api.hashCanonical(manifest));assert.deepEqual(g.changed(commit,base).map(c=>[c.kind,c.path]),[['A','new.bin'],['D','remove.txt'],['A','run.sh']]);assert.equal(g.head(),base);assert.match(git(repo,'ls-tree',commit,'run.sh'),/^100755 blob /);
 });
 
-test('Promotion — no-op freezing does not require an identity for a nonexistent new commit',()=>{
-  const root=mkdtempSync(join(tmpdir(),'promotion-noop-')),repo=join(root,'repo'),data=join(root,'data');mkdirSync(repo);mkdirSync(data);git(repo,'init','-q','-b','main');writeFileSync(join(repo,'file.txt'),'base');git(repo,'add','.');git(repo,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','base');git(repo,'config','user.name','');const g=new CandidateGit(repo,data),base=g.head(),ref='refs/heads/controlled-dev/noop',work=join(data,'candidate');g.addTaskWorktree(ref,base,work);assert.equal(g.candidateCommit(work,ref,base,workspaceManifest(work,base),'noop'),base);assert.equal(g.head(),base);
+test('Promotion — no-op freezing does not require an identity for a nonexistent new commit',t=>{
+  const root=tempRoot(t,'promotion-noop-'),repo=join(root,'repo'),data=join(root,'data');mkdirSync(repo);mkdirSync(data);git(repo,'init','-q','-b','main');writeFileSync(join(repo,'file.txt'),'base');git(repo,'add','.');git(repo,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','base');git(repo,'config','user.name','');const g=new CandidateGit(repo,data),base=g.head(),ref='refs/heads/controlled-dev/noop',work=join(data,'candidate');g.addTaskWorktree(ref,base,work);assert.equal(g.candidateCommit(work,ref,base,workspaceManifest(work,base),'noop'),base);assert.equal(g.head(),base);
 });
 
-test('Promotion — unbound historical tasks remain readable and not autopromoted',async()=>{
-  const {restartFixture}=await import('./recovery-fixture.mjs'),root=mkdtempSync(join(tmpdir(),'promotion-legacy-')),f=await restartFixture(root,'COMPLETED');const repo=Promotion.open(f.data,f.repo,inspect,{create:true});assert.equal(repo.status('task').status,'LEGACY_CANDIDATE_NOT_AUTOPROMOTABLE');assert.throws(()=>repo.freeze('task'),/LEGACY_CANDIDATE_NOT_AUTOPROMOTABLE/);assert.equal(DurableStore.load(f.storeRoot).state.state,'COMPLETED');assert.equal(repo.bindings().length,0);
+test('Promotion — unbound historical tasks remain readable and not autopromoted',async t=>{
+  const {restartFixture}=await import('./recovery-fixture.mjs'),root=tempRoot(t,'promotion-legacy-'),f=await restartFixture(root,'COMPLETED');const repo=Promotion.open(f.data,f.repo,inspect,{create:true});assert.equal(repo.status('task').status,'LEGACY_CANDIDATE_NOT_AUTOPROMOTABLE');assert.throws(()=>repo.freeze('task'),/LEGACY_CANDIDATE_NOT_AUTOPROMOTABLE/);assert.equal(DurableStore.load(f.storeRoot).state.state,'COMPLETED');assert.equal(repo.bindings().length,0);
 });
 
-test('Promotion — planning waits for integration, then exposes normal TaskSpec preparation',async()=>{
+test('Promotion — planning waits for integration, then exposes normal TaskSpec preparation',async t=>{
   let planning,plan;
-  const f=await completedFixture({async configure({repo,data,spec}){
+  const f=await completedFixture({t,async configure({repo,data,spec}){
     planning=Planning.open(data,repo,inspect,{create:true});const goal=planning.createGoal('Due incrementi verificabili');const task=(id,title,dependsOn=[])=>({plannedTaskId:id,title,objective:id==='p1'?spec.objective:'Usare il risultato del primo incremento',rationale:'Incremento necessario al risultato',scopeIntent:['file.txt'],acceptanceIntent:['Risultato verificato'],validationIntent:['Verifica del task'],dependsOn,dependencyRationale:dependsOn.map(id=>({plannedTaskId:id,rationale:'Richiede il codice del predecessore nella baseline'})),relevantMemoryRefs:[]});
     const draft=planning.propose(goal.goalId,{proposal:{strategy:'Integrare il primo risultato prima del successivo',plannedTasks:[task('p1','Primo'),task('p2','Secondo',['p1'])]},analysis:{source:'planning-double'}},planning.baseline());await planning.approve(channel(),draft.revision);plan=planning.current();const seed=planning.prepareStart(plan.planId,plan.revision,'p1'),manager=new LockManager(data,'planning-host','planning-link');
     withLockMutation(manager.root,manager.workspaceIdentity(repo).workspaceHash,()=>planning.linkPreparedTask(seed,spec,manager,true));
@@ -140,7 +141,7 @@ test('Promotion — planning waits for integration, then exposes normal TaskSpec
 });
 
 test('Promotion — separate-process crash/reload recovers only the exact durable intent',async t=>{
-  const f=await completedFixture(),base=head(f),worker=new URL('./candidate-promotion-worker.mjs',import.meta.url);
+  const f=await completedFixture({t}),base=head(f),worker=new URL('./candidate-promotion-worker.mjs',import.meta.url);
   const run=(mode,point)=>spawnSync(process.execPath,[worker.pathname,'promotion-'+mode,f.data,f.repo,...(point?[point]:[])],{encoding:'utf8',timeout:180000});
   await t.test('crash after prepared integration has no approval or target update',()=>{const r=run('approve','afterIntegrationPreparation');assert.equal(r.status,73,r.stdout+r.stderr);assert.equal(head(f),base);assert.equal(f.promotion.results().length,0)});
   await t.test('recovery before intent does not invent approval',()=>{const r=run('recover');assert.equal(r.status,0,r.stdout+r.stderr);assert.deepEqual(JSON.parse(r.stdout.trim()).results,[]);assert.equal(head(f),base)});
@@ -152,8 +153,8 @@ test('Promotion — separate-process crash/reload recovers only the exact durabl
   await t.test('third-process result publication and repeated recovery are idempotent',()=>{const expected=head(f),r=run('recover');assert.equal(r.status,0,r.stdout+r.stderr);assert.equal(JSON.parse(r.stdout.trim()).results.length,1);assert.equal(head(f),expected);assert.equal(f.promotion.results().length,1);clean(f);const again=run('recover');assert.equal(again.status,0,again.stdout+again.stderr);assert.deepEqual(JSON.parse(again.stdout.trim()).results,[]);assert.equal(head(f),expected)});
 });
 
-test('Promotion — task A and B in separate processes cannot both mutate the same expected target',async()=>{
-  const f=await completedFixture(),b=await completedFixture({root:f.root,existingRepo:true,taskId:'taskB'}),worker=new URL('./candidate-promotion-worker.mjs',import.meta.url),before=head(f);
+test('Promotion — task A and B in separate processes cannot both mutate the same expected target',async t=>{
+  const f=await completedFixture({t}),b=await completedFixture({root:f.root,existingRepo:true,taskId:'taskB'}),worker=new URL('./candidate-promotion-worker.mjs',import.meta.url),before=head(f);
   assert.notEqual(f.binding.candidateRef,b.binding.candidateRef);assert.equal(b.binding.baseCommit,before);
   let oldB;await lease(b,async service=>{oldB=await service.prepare('taskB')});
   const owner=spawn(process.execPath,[worker.pathname,'promotion-approve-hold',f.data,f.repo,'','task'],{stdio:['ignore','pipe','pipe']});
@@ -166,7 +167,7 @@ test('Promotion — task A and B in separate processes cannot both mutate the sa
 });
 
 test('Promotion — recovery refuses dirty files, wrong branch, changed HEAD and modified merge object binding',async t=>{
-  const f=await completedFixture(),worker=new URL('./candidate-promotion-worker.mjs',import.meta.url),before=head(f);
+  const f=await completedFixture({t}),worker=new URL('./candidate-promotion-worker.mjs',import.meta.url),before=head(f);
   const run=(mode,point)=>spawnSync(process.execPath,[worker.pathname,'promotion-'+mode,f.data,f.repo,...(point?[point]:[])],{encoding:'utf8',timeout:180000});
   assert.equal(run('approve','afterPromotionIntent').status,73);
   await t.test('wrong branch during recovery is preserved',()=>{git(f.repo,'checkout','-qb','other');const r=run('recover');assert.equal(r.status,1,r.stdout+r.stderr);assert.match(r.stdout,/GIT_WRONG_TARGET_BRANCH/);assert.equal(git(f.repo,'branch','--show-current'),'other');git(f.repo,'checkout','-q','main')});
@@ -175,15 +176,15 @@ test('Promotion — recovery refuses dirty files, wrong branch, changed HEAD and
   await t.test('modified integration commit in durable proposal fails integrity',()=>{const index=api.parseJson(f.promotion.store.read(f.promotion.store.readProjectIndex()),2e6),ref=index.proposals.at(-1),path=join(f.promotion.store.root,ref.relativeStorePath),original=readFileSync(path);const proposal=api.parseJson(original,2e6);chmodSync(path,0o600);writeFileSync(path,api.canonicalize({...proposal,integrationCommit:'0'.repeat(40)}));chmodSync(path,0o400);const at=head(f),r=run('recover');assert.equal(r.status,1,r.stdout+r.stderr);assert.match(r.stdout,/STORE_ARTIFACT_INTEGRITY/);assert.equal(head(f),at);chmodSync(path,0o600);writeFileSync(path,original);chmodSync(path,0o400)});
 });
 
-test('Promotion — crash between frozen binding and candidate ref remains recoverable through the menu',async()=>{
-  const f=await completedFixture({freeze:false}),before=head(f),worker=new URL('./candidate-promotion-worker.mjs',import.meta.url);
+test('Promotion — crash between frozen binding and candidate ref remains recoverable through the menu',async t=>{
+  const f=await completedFixture({t,freeze:false}),before=head(f),worker=new URL('./candidate-promotion-worker.mjs',import.meta.url);
   const crashed=spawnSync(process.execPath,[worker.pathname,'promotion-freeze',f.data,f.repo,'afterCandidateBinding'],{encoding:'utf8',timeout:180000});assert.equal(crashed.status,73,crashed.stdout+crashed.stderr);
   const binding=f.promotion.binding('task');assert.notEqual(binding.candidateCommit,before);assert.equal(f.promotion.git.refHead(binding.candidateRef),before);assert.equal(f.promotion.status('task').status,'STALE');assert.equal(f.promotion.status('task').baselineReady,false);assert.equal(f.promotion.integrationChoices().length,1);
   await lease(f,async service=>{const p=await service.prepare('task');assert.equal(p.candidateCommit,binding.candidateCommit);assert.equal(service.git.refHead(binding.candidateRef),binding.candidateCommit);assert.equal(head(f),before);assert.equal(service.results().length,0)});clean(f);
 });
 
-test('Promotion — real rework keeps one stable task branch and freezes the cumulative final generation',()=>{
-  const root=mkdtempSync(join(tmpdir(),'promotion-rework-')),worker=new URL('./candidate-promotion-worker.mjs',import.meta.url),run=mode=>spawnSync(process.execPath,[worker.pathname,'promotion-rework-'+mode,root],{encoding:'utf8',timeout:480000});
+test('Promotion — real rework keeps one stable task branch and freezes the cumulative final generation',t=>{
+  const root=tempRoot(t,'promotion-rework-'),worker=new URL('./candidate-promotion-worker.mjs',import.meta.url),run=mode=>spawnSync(process.execPath,[worker.pathname,'promotion-rework-'+mode,root],{encoding:'utf8',timeout:480000});
   const created=run('create');assert.equal(created.status,0,created.stdout+created.stderr);const f=JSON.parse(created.stdout.trim());assert.equal(f.state.state,'READY');assert.equal(f.state.candidate.generation,1);const inProgress=Promotion.open(f.data,f.repo,inspect);assert.equal(inProgress.status('task').status,'NOT_READY');assert.deepEqual(inProgress.integrationChoices(),[]);
   const resumed=run('resume');assert.equal(resumed.status,0,resumed.stdout+resumed.stderr);const final=JSON.parse(resumed.stdout.trim()).state;assert.equal(final.state,'COMPLETED');assert.equal(final.candidate.generation,f.state.candidate.generation+1);assert.equal(final.candidate.root,f.state.candidate.root);
   const p=Promotion.open(f.data,f.repo,inspect),binding=p.binding('task');assert.equal(binding.candidateRef,f.binding.candidateRef);assert.equal(binding.baseCommit,f.binding.baseCommit);assert.equal(binding.candidateGeneration,final.candidate.generation);assert.equal(binding.candidateDigest,final.candidate.digest);assert.equal(git(f.repo,'for-each-ref','--format=%(refname)','refs/heads/controlled-dev'),binding.candidateRef);assert.equal(git(f.repo,'rev-parse','HEAD'),binding.baseCommit);assert.equal(readFileSync(join(final.candidate.root,'file.txt'),'utf8'),'after rework\n');clean(f);

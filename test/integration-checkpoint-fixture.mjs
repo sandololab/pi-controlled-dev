@@ -25,7 +25,7 @@ const configuration=({repo,spec})=>{
 function readFileSafe(path){try{return readFileSync(path,'utf8')}catch{return}}
 export async function integrate(f,taskId){return Promotion.withLease(f.data,f.repo,inspect,async p=>{const proposal=await p.prepare(taskId,reviewerDouble);if(!proposal)return;
   const q=p.prepareDecision(proposal.proposalId,'APPROVE'),r=await presentTrustedConfirmation(channel(),q);return p.applyDecision(q,r)});}
-export async function integratedFixture({secondIntegrated=true,planning=false}={}){
+export async function integratedFixture({secondIntegrated=true,planning=false,t}={}){
   let planRepository,plan;
   const configure=async args=>{configuration(args);if(!planning)return;
     const {ProjectPlanningRepository}=await import('../src/project-planning-repository.ts'),{LockManager,withLockMutation}=await import('../src/lock-manager.ts');
@@ -39,7 +39,7 @@ export async function integratedFixture({secondIntegrated=true,planning=false}={
     const id=spec.taskId==='P1'?'planned-A':'planned-B',seed=planRepository.prepareStart(plan.planId,plan.revision,id);spec.objective=seed.objective;spec.specHash=api.hashContract('TaskSpec',spec);
     const m=new LockManager(data,'checkpoint-plan-fixture','checkpoint-plan-link');withLockMutation(m.root,planRepository.projectId,()=>planRepository.linkPreparedTask(seed,spec,m,true));
   };
-  const f=await completedFixture({taskId:'P1',configure,developerContent:part1});await integrate(f,'P1');const m1=git(f.repo,'rev-parse','HEAD');
+  const f=await completedFixture({t,taskId:'P1',configure,developerContent:part1});await integrate(f,'P1');const m1=git(f.repo,'rev-parse','HEAD');
   const second=await completedFixture({root:f.root,existingRepo:true,taskId:'P2',configure,developerContent:part2});
   if(secondIntegrated)await integrate(f,'P2');const m2=git(f.repo,'rev-parse','HEAD');
   const checkpoints=Checkpoints.open(f.data,f.repo,inspect,{create:true});

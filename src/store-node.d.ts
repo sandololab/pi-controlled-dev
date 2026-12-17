@@ -3,7 +3,7 @@ declare module 'node:url' {
   export class URL { constructor(input:string,base?:string|URL); }
   export function fileURLToPath(url:URL):string;
 }
-declare module 'node:process' { export const pid:number; export const platform:string; }
+declare module 'node:process' { export const pid:number; export const platform:string; const processEvents:{once(event:'exit',listener:()=>void):unknown}; export default processEvents; }
 declare module 'node:child_process' {
   export function spawnSync(executable:string,args:string[],options:{cwd:string;env?:Record<string,string|undefined>;encoding:'utf8';timeout:number;killSignal:string;maxBuffer:number;shell:false}):
     {pid:number;status:number|null;signal:string|null;stdout:string;stderr:string;error?:Error & {code?:string}};

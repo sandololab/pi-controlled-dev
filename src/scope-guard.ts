@@ -3,7 +3,8 @@ import { projectCustodianRoot } from './project-storage.js';
 import { createHash } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { constants, accessSync, chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, readdirSync,
-  realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+  realpathSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import processEvents from 'node:process';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -306,10 +307,19 @@ function originalStatus(root:string):string{
 function entriesDigest(entries:ReadonlyMap<string,Entry>):string{return hashCanonical(manifestOf('0'.repeat(40),entries).entries)}
 function canonicalRoot(path:string):string{const real=realpathSync(path);if(real!==resolve(path)||real.includes('\n'))fail('SCOPE_BASELINE_INVALID');return real}
 function isInside(parent:string,child:string):boolean{const rel=relative(parent,child);return rel!==''&&!rel.startsWith('..')&&rel!==child}
-const hostHooks=mkdtempSync(join(tmpdir(),'controlled-dev-host-hooks-'));
+// Created on first use, not on import: a process that never runs Git here leaves no folder behind.
+let hostHooksRoot:string|undefined;
+function hostHooks():string{
+  if(hostHooksRoot)return hostHooksRoot;
+  const root=hostHooksRoot=mkdtempSync(join(tmpdir(),'controlled-dev-host-hooks-'));
+  // The folder is empty by design (git() refuses to run otherwise); rmdir never removes contents.
+  processEvents.once('exit',()=>{try{rmdirSync(root)}catch{/* already gone or no longer empty */}});
+  return root;
+}
 function git(cwd:string,args:readonly string[]):string{
-  if(realpathSync(hostHooks)!==hostHooks||readdirSync(hostHooks).length)fail('SCOPE_BASELINE_INVALID');
-  return execFileSync('git',['-C',cwd,'-c',`core.hooksPath=${hostHooks}`,...HOST_GIT_CONFIG,...args],{encoding:'utf8',timeout:10_000,maxBuffer:64*1024*1024,env:hostGitEnvironment()}).replace(/\n$/,'');
+  const hooks=hostHooks();
+  if(realpathSync(hooks)!==hooks||readdirSync(hooks).length)fail('SCOPE_BASELINE_INVALID');
+  return execFileSync('git',['-C',cwd,'-c',`core.hooksPath=${hooks}`,...HOST_GIT_CONFIG,...args],{encoding:'utf8',timeout:10_000,maxBuffer:64*1024*1024,env:hostGitEnvironment()}).replace(/\n$/,'');
 }
 function sha(value:string|Uint8Array):string{return createHash('sha256').update(value).digest('hex')}
 function hex(bytes:Uint8Array):string{return [...bytes].map(value=>value.toString(16).padStart(2,'0')).join('')}

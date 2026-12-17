@@ -1,4 +1,4 @@
-import {mkdtempSync} from 'node:fs';
+import {mkdtempSync,rmSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -11,7 +11,10 @@ export const git=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encodin
 export const inspect=()=> 'ACCEPT';
 export const channel=(yes=true)=>({mode:'tui',sessionManager:{getSessionId:()=> 'promotion-human-double'},ui:{confirm:async()=>yes,notify(){}}});
 export async function completedFixture(options={}){
-  const root=options.root??mkdtempSync(join(tmpdir(),'candidate-promotion-'));let initial;
+  // A fixture-created root belongs to the calling test: pass `t` so it is removed afterwards.
+  // A caller-supplied root stays the caller's responsibility.
+  let root=options.root;if(root===undefined){root=mkdtempSync(join(tmpdir(),'candidate-promotion-'));options.t?.after(()=>rmSync(root,{recursive:true,force:true}))}
+  let initial;
   const fixture=await restartFixture(root,options.checkpoint??'COMPLETED',false,false,undefined,async({data,repo,spec})=>{
     if(!options.existingRepo)git(repo,'branch','-m',options.branch??'main');git(repo,'config','user.name','Fixture');git(repo,'config','user.email','fixture@example.invalid');
     if(options.configure)await options.configure({repo,data,spec});spec.specHash=api.hashContract('TaskSpec',spec);

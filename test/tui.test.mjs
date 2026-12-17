@@ -574,9 +574,9 @@ test('local cancellation uses the wizard panel without calling the task confirma
   assert.ok(question);assert.match(question.title,/No task will be created/);
 });
 
-test('checkpoint TUI proposal, native approval, explicit run and revision keep the same documents',async()=>{
+test('checkpoint TUI proposal, native approval, explicit run and revision keep the same documents',async t=>{
     const {integratedFixture,channel,checkpointReviewer}=await import('./integration-checkpoint-fixture.mjs');
-    const f=await integratedFixture({planning:true});
+    const f=await integratedFixture({t,planning:true});
     const {showIntegrationCheckpoints}=await import('../src/integration-checkpoint-ui.ts');let approvalCalls=0,panels=[],confirmations=[];
     const ctx={...channel(),ui:{notify(){},editor:async()=> 'Verificare insieme i componenti attraverso la suite integrata.',confirm:async(title,body)=>{approvalCalls++;confirmations.push(body);return true;},select:async(title,choices)=>{panels.push(title);const next=queue.shift();const answer=typeof next==='function'?next(choices):next;assert.ok(choices.includes(answer),JSON.stringify({choices,answer}));return answer;}}};
     let queue=["Propose a verification",choices=>choices.find(c=>c.startsWith('+ ')&&c.endsWith('change 1')),choices=>choices.find(c=>c.startsWith('+ ')&&c.endsWith('change 2')),"Continue","Include","Include","Technical details","Back to summary","Continue","Approve proposal"];

@@ -8,6 +8,7 @@ import { registerControlledDeveloper } from '../src/controlled-developer.js';
 import { registerControlledReviewer } from '../src/controlled-reviewer.js';
 import { registerControlledOracle } from '../src/controlled-oracle.js';
 import { CentralOrchestrator, registeredRoleDispatchers } from '../src/orchestrator.js';
+import { LockManager } from '../src/lock-manager.js';
 import { canonicalize, hashCanonical, hashContract } from '../src/contracts.js';
 import { evaluateFailure } from '../src/retry-engine.js';
 import { isolateParentTools } from '../extensions/controlled-dev.js';
@@ -71,7 +72,8 @@ export default function orchestratorHostProbe(pi:any):void{
         if(parallelProbe&&!report.writerExclusion.review){report.writerExclusion.review={pending:true};await denySecondWriter('review')}
         const output=await pending;report.reviewerTerminals.push(output);report.reviewerTerminal=output;return output;
       }};
-      orchestrator=CentralOrchestrator.initialize(spec,{ownerSessionId,runners:tracedRunners,parallelReviewEnabled:parallelProbe,
+      const agentData=join(root,'agent-data');mkdirSync(agentData);
+      orchestrator=CentralOrchestrator.initialize(spec,{ownerSessionId,lockManager:new LockManager(agentData,ownerSessionId,'real-orchestrator-generation'),runners:tracedRunners,parallelReviewEnabled:parallelProbe,
         artifacts:[sourceArtifact,evidence],baselineRef:'HEAD',baselineCommit:baseCommit});
       report.stage='SCOUT';const scoutDecision=await orchestrator.analyze(0,{timeoutMs:120_000,historyCanary:args.trim()});if(scoutDecision.decision!=='CONTINUE_TO_READY')throw new Error(`SCOUT_${scoutDecision.decision}:${JSON.stringify(scoutDecision.value?.ambiguities)}`);
       snapshot('SCOUT_TERMINAL');const originalBefore=inventory(repo,spec.scope.allowedPaths);

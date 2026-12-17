@@ -1,4 +1,7 @@
-import test from 'node:test';
+import test,{after} from 'node:test';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
 import assert from 'node:assert/strict';
 import { installSourceLoader } from './load-source.mjs';
 import { loadContracts } from './load-contracts.mjs';
@@ -7,6 +10,10 @@ installSourceLoader();
 const api=await loadContracts();
 const { CentralOrchestrator, OrchestratorError, canComplete, createAssignment, selectCurrentValidationEvidence }=await import('../src/orchestrator.ts');
 const { COMPLETION_CONDITIONS }=await import('../src/state-machine.ts');
+const { LockManager }=await import('../src/lock-manager.ts');
+// Each in-memory orchestrator gets its own lock folder, all removed when this file finishes.
+const lockParent=mkdtempSync(join(tmpdir(),'orchestrator-test-locks-'));after(()=>rmSync(lockParent,{recursive:true,force:true}));
+const lockManager=()=>new LockManager(mkdtempSync(join(lockParent,'run-')),'owner','orchestrator-test');
 
 function setup(overrides={}){
   const f=fixtures(api);
@@ -35,7 +42,7 @@ function setup(overrides={}){
   };
   const capture={candidate:f.Candidate,manifest:f.CandidateManifest,digest:f.Candidate.digest,generation:f.Candidate.generation,changes:[],
     changedFiles:['file.txt'],patch:'diff',handoff:'handoff',artifacts:[f.Candidate.manifest,f.Candidate.patch,f.Candidate.handoff,f.Candidate.terminalProof]};
-  const orchestrator=CentralOrchestrator.initialize(f.TaskSpec,{ownerSessionId:'owner',runners,parallelReviewEnabled:overrides.parallelReviewEnabled??true,artifacts:[f.InputSource.snapshot,f.ArtifactRef],
+  const orchestrator=CentralOrchestrator.initialize(f.TaskSpec,{ownerSessionId:'owner',lockManager:lockManager(),runners,parallelReviewEnabled:overrides.parallelReviewEnabled??true,artifacts:[f.InputSource.snapshot,f.ArtifactRef],
     baselineRef:'HEAD',baselineCommit:GIT,now:()=>TIME,scopeGuardFactory:(...args)=>{
       // Routing-only seam; real rework materialization/authority is covered with Git fixtures separately.
       const guard=(overrides.scopeGuardFactory??(()=>({capture:()=>capture})))(...args);
@@ -55,6 +62,12 @@ test('P10 initializes one valid in-memory CREATE ledger without persistence',()=
   const {orchestrator:o}=setup();assert.equal(o.state.state,'PENDING');assert.equal(o.state.revision,0);assert.equal(o.events.length,1);
   assert.equal(o.events[0].kind,'CREATE');assert.equal(api.validateContract('WorkflowState',o.state,o.context()).ok,true);
   assert.throws(()=>CentralOrchestrator.initialize({}, {ownerSessionId:'owner',runners:{}}),e=>e.code==='ORCHESTRATOR_TASK_INVALID');
+});
+
+test('in-memory orchestrator needs a caller-owned lock folder instead of a hidden temporary one',()=>{
+  const f=fixtures(api);f.TaskSpec={...f.TaskSpec,scope:{...f.TaskSpec.scope,repoRoot:process.cwd()}};f.TaskSpec.specHash=api.hashContract('TaskSpec',f.TaskSpec);
+  assert.throws(()=>CentralOrchestrator.initialize(f.TaskSpec,{ownerSessionId:'owner',runners:{},artifacts:[f.InputSource.snapshot,f.ArtifactRef]}),
+    e=>e instanceof OrchestratorError&&e.code==='ORCHESTRATOR_STATE_INVALID'&&e.reasonCode==='LOCK_ROOT_REQUIRED');
 });
 
 test('P10 serial happy path stops in REVIEWING and never completes',async()=>{

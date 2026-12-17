@@ -1,10 +1,10 @@
 # Paperclip integration and agent setup
 
-This guide covers **pi-controlled-dev 0.2.1**. It describes configuration, existing interfaces and the optional [Paperclip human transport](../../integrations/paperclip/README.md). The transport hosts a live native Pi session and retains its confirmation/recovery boundaries; it requires explicit host configuration and separate real human acceptance before production adoption.
+This guide covers **pi-controlled-dev 0.3.0**. It describes configuration, existing interfaces and the optional [Paperclip human transport](../../integrations/paperclip/README.md). The transport hosts a live native Pi session and retains its confirmation/recovery boundaries; it requires explicit host configuration and separate real human acceptance before production adoption.
 
 ## Choose the right tool
 
-Use Pi without this package for small, direct tasks that do not need controlled candidates, structured review or durable development checkpoints. Use Controlled Dev when the assignment benefits from a proposed plan, bounded implementation in a separate working copy, host-run checks and internal review. Use an editorial package in a separate project/session for document production. Loading Controlled Dev restricts the parent model to read-only tools for the entire session; it is unsuitable as a global extension for an unrestricted editorial or general-purpose Pi session.
+Use Pi without this package for small, direct tasks that do not need controlled candidates, structured review or durable development checkpoints. Use Controlled Dev when the assignment benefits from a proposed plan, bounded implementation in a separate working copy, host-run checks and internal review. Use an editorial package in a separate project/session for document production. The Paperclip adapter forces **strict** mode, which keeps the parent model on read-only tools for the entire session. Interactive sessions outside Paperclip default to **free** mode, where Pi keeps its normal tools; see [working modes](../../README.md#working-modes).
 
 Paperclip owns the company assignment, assignee, dependencies, external approvals and final independent acceptance. Controlled Dev owns its internal Scout, Developer, Reviewer, candidate, checks and saved development state. Do not mirror its internal states in a second workflow service or create a Paperclip task for every internal callback.
 
@@ -29,7 +29,7 @@ Run these in the **shell**, inside the project being developed, not inside the p
 ```sh
 export PI_CODING_AGENT_DIR="$HOME/.pi-controlled-dev"
 cd /path/to/project
-pi install git:github.com/sandololab/pi-controlled-dev@v0.2.1 -l
+pi install git:github.com/sandololab/pi-controlled-dev@v0.3.0 -l
 pi install npm:pi-subagents -l
 pi list
 pi --list-models

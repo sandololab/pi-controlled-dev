@@ -2,7 +2,11 @@
 
 **English** · [Italiano](it/VALIDATION.md)
 
-Current release: **0.2.1**. Historical reports below describe the revisions tested at the time.
+Current release: **0.3.0**. Historical reports below describe the revisions tested at the time.
+
+## 0.3.0 verification
+
+On the release revision, TypeScript passed and the portable suite passed locally on Linux with Node.js 22.23.5 (1,500 tests: 1,498 passed, zero failed, two skipped); the same checks run in CI on the release pull request. The benchmark in `benchmark/` has no recorded runs yet, so no comparison with Pi alone is claimed. Live Paperclip acceptance remains pending.
 
 ## 0.2.1 Paperclip verification
 

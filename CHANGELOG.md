@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.3.0]
+
+- Tests clean up the temporary folders they create.
 - Open the project memory to every Pi session in the project. Accepted decisions, conventions and constraints appear in the conversation model's context, and the new read-only `controlled_dev_memory` tool searches them, together with lessons and, on request, proposals marked as not rules. The tool is available in every mode, strict included, and only when Pi reports it was registered by this package.
 - Generate `Indexes/AGENTS.md` in the memory notes: the current records in the format other coding agents read. Proposals and lessons with stale evidence are left out.
 - `/controlled-dev memory` is now one review inbox: proposals waiting for a decision come first, the overview counts them, and each record says who proposed it. A decision can carry an optional reason, recorded with the native confirmation and shown in the notes.
